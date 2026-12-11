@@ -12,9 +12,12 @@ The destination cards use live climate history and national holiday data, plus a
 
 The recommendations use 2016–2025 daily historical climate data for the selected month. The weather score favors typical daytime highs between 20°C and 30°C and penalizes frequent wet days or rainfall well above a city's normal. Destinations with a strong high-rainfall signal are hidden by default. National public holidays in the selected month are shown as planning notes. This is a climate-based heuristic, not a forecast or an official monsoon classification. The current candidate catalog is a small curated set of four cities.
 
+The `/best-time` guide searches cities worldwide and countries. It compares all twelve months using the same historical weather record and shows national holidays for a selected year. Country-level climate is represented by that country's capital, which is called out in the results.
+
 ## Data providers
 
 - Weather: Open-Meteo Historical Weather API. Its public endpoint is limited to non-commercial use; set `OPEN_METEO_API_KEY` for a paid customer endpoint before commercial use. See `.env.example`.
+- Place search: Open-Meteo Geocoding API for city coordinates and CountriesNow for country capitals and ISO codes.
 - Holidays: Nager.Date Community API v4.
 - Origin city: hosting-provided IP geolocation headers (for example, Vercel's `x-vercel-ip-city` or Cloudflare's `cf-ipcity`) when available. The app does not forward visitor IP addresses to a separate geolocation service. Local development and hosts without geo headers leave the field blank.
 - Flights and stays: Skyscanner's Indicative Prices APIs match flexible month and destination discovery, but API access requires partner approval and an API key. Until access is configured, displayed flight and stay prices remain examples.
