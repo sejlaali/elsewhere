@@ -16,7 +16,7 @@ The recommendations use 2016–2025 daily historical climate data for the select
 
 - Weather: Open-Meteo Historical Weather API. Its public endpoint is limited to non-commercial use; set `OPEN_METEO_API_KEY` for a paid customer endpoint before commercial use. See `.env.example`.
 - Holidays: Nager.Date Community API v4.
-- Origin city: hosting-provided IP geolocation headers (for example, Vercel's `x-vercel-ip-city`) when available. The app does not forward visitor IP addresses to a separate geolocation service. Local development and hosts without geo headers leave the field blank.
+- Origin city: hosting-provided IP geolocation headers (for example, Vercel's `x-vercel-ip-city` or Cloudflare's `cf-ipcity`) when available. The app does not forward visitor IP addresses to a separate geolocation service. Local development and hosts without geo headers leave the field blank.
 - Flights and stays: Skyscanner's Indicative Prices APIs match flexible month and destination discovery, but API access requires partner approval and an API key. Until access is configured, displayed flight and stay prices remain examples.
 
 ## Stack
