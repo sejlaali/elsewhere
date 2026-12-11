@@ -2,8 +2,11 @@ export type Destination = {
   slug: string;
   name: string;
   country: string;
+  countryCode: string;
   region: string;
   flag: string;
+  latitude: number;
+  longitude: number;
   image: string;
   weather: string;
   rain: string;
@@ -21,7 +24,7 @@ export type Destination = {
 
 export const destinations: Destination[] = [
   {
-    slug: "lisbon-portugal", name: "Lisbon", country: "Portugal", region: "Europe", flag: "🇵🇹",
+    slug: "lisbon-portugal", name: "Lisbon", country: "Portugal", countryCode: "PT", region: "Europe", flag: "🇵🇹", latitude: 38.7223, longitude: -9.1393,
     image: "photo-1555881400-74d7acaacd8b", weather: "19–26°", rain: "Very little rain", airfare: 548,
     stay: 112, score: 96, note: "Long sunny days, warm evenings, and shoulder-season prices.", tag: "Best match", days: "7 days",
     overview: "Portugal’s hilly capital rewards slow wandering: tiled lanes, miradouros above the rooftops, and a waterfront that stays lively into the evening. Use Lisbon as a city break or a base for day trips to Sintra and the coast.",
@@ -30,7 +33,7 @@ export const destinations: Destination[] = [
     bestFor: ["Food and cafés", "Coastal day trips", "History and architecture"],
   },
   {
-    slug: "kyoto-japan", name: "Kyoto", country: "Japan", region: "Asia", flag: "🇯🇵",
+    slug: "kyoto-japan", name: "Kyoto", country: "Japan", countryCode: "JP", region: "Asia", flag: "🇯🇵", latitude: 35.0116, longitude: 135.7681,
     image: "photo-1493976040374-85c8e12f0c0e", weather: "18–27°", rain: "Some rainy days", airfare: 892,
     stay: 138, score: 91, note: "Green hills and lively festivals before the peak summer rush.", tag: "Culture pick", days: "10 days",
     overview: "Kyoto brings together quiet temple grounds, traditional wooden streets, and a deep food culture. Give yourself time to explore beyond the busiest sights: early mornings and smaller neighborhoods can make the city feel more personal.",
@@ -39,7 +42,7 @@ export const destinations: Destination[] = [
     bestFor: ["Temples and gardens", "Food and tea", "Art and history"],
   },
   {
-    slug: "medellin-colombia", name: "Medellín", country: "Colombia", region: "Americas", flag: "🇨🇴",
+    slug: "medellin-colombia", name: "Medellín", country: "Colombia", countryCode: "CO", region: "Americas", flag: "🇨🇴", latitude: 6.2442, longitude: -75.5812,
     image: "photo-1598018553943-5d0c4f50a4f6", weather: "17–28°", rain: "Occasional showers", airfare: 476,
     stay: 76, score: 88, note: "Springlike temperatures year-round with excellent value stays.", tag: "Great value", days: "8 days",
     overview: "Set in the Aburrá Valley, Medellín pairs a mild highland climate with a creative food and arts scene. The metro and cable cars make it easy to connect central neighborhoods with hillside viewpoints and nearby nature.",
@@ -48,7 +51,7 @@ export const destinations: Destination[] = [
     bestFor: ["Food and coffee", "City culture", "Nature day trips"],
   },
   {
-    slug: "marrakech-morocco", name: "Marrakech", country: "Morocco", region: "Africa", flag: "🇲🇦",
+    slug: "marrakech-morocco", name: "Marrakech", country: "Morocco", countryCode: "MA", region: "Africa", flag: "🇲🇦", latitude: 31.6295, longitude: -7.9811,
     image: "photo-1539020140153-e479b8c22e70", weather: "20–33°", rain: "Almost no rain", airfare: 631,
     stay: 84, score: 84, note: "Dry, bright days that are still comfortable for exploring.", tag: "Sun seeker", days: "6 days",
     overview: "Marrakech is a sensory introduction to Morocco, from the courtyards of the medina to the gardens and cafés of Guéliz. Plan for unhurried mornings, a midday pause, and evenings when the souks and square come alive.",
