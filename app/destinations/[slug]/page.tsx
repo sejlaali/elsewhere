@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { destinations, googleFlightsUrl } from "../../data/destinations";
+import { getSeasonalRecommendations } from "../../lib/seasonal-data";
+import { parseTravelMonth } from "../../lib/travel-month";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -29,6 +31,13 @@ export default async function DestinationPage({ params, searchParams }: PageProp
   const month = query.month || "June 2027";
   const origin = query.from || "";
   const estimatedWeek = place.airfare + place.stay * 7;
+  const parsedMonth = parseTravelMonth(month);
+  let seasonal: Awaited<ReturnType<typeof getSeasonalRecommendations>>[number] | undefined;
+  try {
+    if (parsedMonth) seasonal = (await getSeasonalRecommendations(parsedMonth.year, parsedMonth.month)).find((item) => item.slug === place.slug);
+  } catch {
+    seasonal = undefined;
+  }
 
   return (
     <main className="app-shell destination-page">
@@ -57,8 +66,8 @@ export default async function DestinationPage({ params, searchParams }: PageProp
         </div>
 
         <div className="quick-facts">
-          <div><span className="fact-label">TYPICAL DAYTIME</span><b>{place.weather}</b><small>Sample climate snapshot</small></div>
-          <div><span className="fact-label">RAIN NOTE</span><b>{place.rain}</b><small>Verify against travel dates</small></div>
+          <div><span className="fact-label">TYPICAL DAYTIME</span><b>{seasonal ? `${seasonal.averageLowC}–${seasonal.averageHighC}°C` : place.weather}</b><small>{seasonal ? "2016–2025 historical average" : "Sample climate snapshot"}</small></div>
+          <div><span className="fact-label">RAIN NOTE</span><b>{seasonal?.rainSummary ?? place.rain}</b><small>{seasonal ? `${seasonal.averageRainMm} mm avg. for this month` : "Verify against travel dates"}</small></div>
           <div><span className="fact-label">FLIGHT EXAMPLE</span><b>${place.airfare}<small> round trip</small></b><small>Sample price · not live</small></div>
           <div><span className="fact-label">STAY EXAMPLE</span><b>${place.stay}<small> / night</small></b><small>Sample average · not live</small></div>
         </div>
@@ -73,12 +82,13 @@ export default async function DestinationPage({ params, searchParams }: PageProp
             <div className="eyebrow dark"><span className="eyebrow-line" /> A FEW LOCAL NOTES</div>
             <h2>Travel a little<br /><em>more smoothly.</em></h2>
             <ul className="local-note-list">{place.localNotes.map((note) => <li key={note}><span>✳</span>{note}</li>)}</ul>
+            <div className="holiday-panel"><span className="fact-label">NATIONAL HOLIDAYS · {month.toUpperCase()}</span>{seasonal?.holidayDataAvailable ? seasonal.holidays.length ? <ul>{seasonal.holidays.map((holiday) => <li key={`${holiday.date}-${holiday.name}`}>{holiday.date.slice(8, 10)} · {holiday.name}</li>)}</ul> : <p>No national public holidays returned for this month.</p> : <p>Holiday data is currently unavailable.</p>}</div>
           </section>
         </div>
 
         <section className="season-explainer">
           <div className="season-icon">☀</div>
-          <div><div className="eyebrow dark"><span className="eyebrow-line" /> HOW SEASON FIT WILL WORK</div><h2>What “in season” means here.</h2><p>This preview does not calculate season fit yet. Its weather notes, match score, and costs are sample content. The live version will evaluate historical climate patterns for your month, flag heavy-rain or monsoon risk, account for relevant holidays and events, then weigh available fares and your budget. We’ll show the reasons behind each recommendation.</p></div>
+          <div><div className="eyebrow dark"><span className="eyebrow-line" /> HOW SEASON FIT IS SCORED</div><h2>What “in season” means here.</h2><p>{seasonal ? `${seasonal.reason} The weather fit score uses historical temperature comfort and wet-day frequency; months with a strong high-rainfall signal are filtered from the default recommendations. Public holidays are shown as planning notes. This is a climate pattern, not a forecast.` : "Climate data is temporarily unavailable, so this page is showing sample weather details."} Flight and stay prices below are still examples until a travel pricing partner is connected.</p></div>
           <div className="week-estimate"><span>EXAMPLE 7-DAY TOTAL</span><b>${estimatedWeek.toLocaleString()}</b><small>Flight + 7 nights only</small></div>
         </section>
 
