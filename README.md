@@ -6,11 +6,18 @@ An early Next.js + TypeScript prototype for finding destinations that fit a trav
 
 Install dependencies with `npm install`, then run `npm run dev` and open [http://localhost:3000](http://localhost:3000).
 
-The destination cards currently use clearly labeled sample data. Live airfare, weather, holidays, and accommodation pricing still need data providers.
+The destination cards use live climate history and national holiday data, plus an estimated origin city based on the request IP when the deployment provides a public IP. The origin remains editable. Fares and accommodation prices are clearly labeled examples until a travel partner API account is available.
 
-## Seasonal fit (planned)
+## Seasonal fit
 
-The current month selection does not filter destinations. For a real season ranking, evaluate climate normals for the selected travel window and apply the traveler's temperature and rainfall preferences first. Flag destinations with monsoon or unusually heavy-rain risk, then rank the remaining places using fare availability, estimated stay costs, local holidays or events, and the traveler's budget and interests. Show the evidence and tradeoffs behind every score. Do not treat the hard-coded sample scores in the prototype as real recommendations.
+The recommendations use 2016–2025 daily historical climate data for the selected month. The weather score favors typical daytime highs between 20°C and 30°C and penalizes frequent wet days or rainfall well above a city's normal. Destinations with a strong high-rainfall signal are hidden by default. National public holidays in the selected month are shown as planning notes. This is a climate-based heuristic, not a forecast or an official monsoon classification. The current candidate catalog is a small curated set of four cities.
+
+## Data providers
+
+- Weather: Open-Meteo Historical Weather API. Its public endpoint is limited to non-commercial use; set `OPEN_METEO_API_KEY` for a paid customer endpoint before commercial use. See `.env.example`.
+- Holidays: Nager.Date Community API v4.
+- Origin city: hosting IP geolocation headers when available; otherwise [ipapi.co](https://ipapi.co/) resolves the forwarded public IP on the server. Local or private IP addresses cannot be resolved.
+- Flights and stays: Skyscanner's Indicative Prices APIs match flexible month and destination discovery, but API access requires partner approval and an API key. Until access is configured, displayed flight and stay prices remain examples.
 
 ## Stack
 
