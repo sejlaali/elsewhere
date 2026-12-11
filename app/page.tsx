@@ -79,7 +79,7 @@ export default function Home() {
     <main className="app-shell">
       <header className="topbar">
         <a className="brand" href="#top" aria-label="Elsewhere home"><span className="brand-mark">e</span><span>elsewhere</span></a>
-        <nav className="top-nav" aria-label="Main navigation"><a className="active" href="#discover">Discover</a><a href="#how-it-works">How it works</a></nav>
+        <nav className="top-nav" aria-label="Main navigation"><a className="active" href="#discover">Discover</a><Link href="/best-time">Best time to visit</Link><a href="#how-it-works">How it works</a></nav>
         <button className="profile-button" aria-label="Profile">S</button>
       </header>
 
@@ -131,6 +131,11 @@ export default function Home() {
           {visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>Try a higher budget or choose another region.</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
         </div>
         <p className="data-disclaimer">{seasonLoading ? "Loading 10-year climate patterns and public holidays…" : seasonError ? `Live weather data is temporarily unavailable. ${seasonError}` : "Climate fit uses 2016–2025 historical weather; national holidays come from Nager.Date. High-rainfall months are filtered out. Flight and stay prices, including the budget filter, remain examples until Skyscanner partner API access is available."}{filteredForRain > 0 && !seasonError ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
+      </section>
+
+      <section className="season-guide-promo" id="season-guide">
+        <div><div className="eyebrow"><span className="eyebrow-line" /> HAVE A PLACE IN MIND?</div><h2>See how it changes<br /><em>through the year.</em></h2><p>Search a city or country for its best months, typical weather, rain seasons, and national holidays.</p></div>
+        <Link className="season-guide-link" href="/best-time">Explore the year <span>↗</span></Link>
       </section>
 
       <section className="how-section" id="how-it-works"><div className="eyebrow dark"><span className="eyebrow-line" /> A BETTER WAY TO PICK</div><div className="how-grid"><h2>Plans should<br />start with <em>possibility.</em></h2><div className="how-step"><span>01</span><h3>Pick your window</h3><p>Choose a month or a date range that works for you.</p></div><div className="how-step"><span>02</span><h3>Set your comfort zone</h3><p>Tell us what you want to spend and what weather you love.</p></div><div className="how-step"><span>03</span><h3>See the whole picture</h3><p>Compare seasonal conditions, fares, local costs, and dates to know.</p></div></div></section>
