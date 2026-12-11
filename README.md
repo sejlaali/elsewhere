@@ -6,7 +6,7 @@ An early Next.js + TypeScript prototype for finding destinations that fit a trav
 
 Install dependencies with `npm install`, then run `npm run dev` and open [http://localhost:3000](http://localhost:3000).
 
-The destination cards use live climate history and national holiday data, plus an estimated origin city based on the request IP when the deployment provides a public IP. The origin remains editable. Fares and accommodation prices are clearly labeled examples until a travel partner API account is available.
+The destination cards use live climate history and national holiday data, plus an estimated origin city when the deployment supplies IP geolocation headers. The origin remains editable. Fares and accommodation prices are clearly labeled examples until a travel partner API account is available.
 
 ## Seasonal fit
 
@@ -16,7 +16,7 @@ The recommendations use 2016–2025 daily historical climate data for the select
 
 - Weather: Open-Meteo Historical Weather API. Its public endpoint is limited to non-commercial use; set `OPEN_METEO_API_KEY` for a paid customer endpoint before commercial use. See `.env.example`.
 - Holidays: Nager.Date Community API v4.
-- Origin city: hosting IP geolocation headers when available; otherwise [ipapi.co](https://ipapi.co/) resolves the forwarded public IP on the server. Local or private IP addresses cannot be resolved.
+- Origin city: hosting-provided IP geolocation headers (for example, Vercel's `x-vercel-ip-city`) when available. The app does not forward visitor IP addresses to a separate geolocation service. Local development and hosts without geo headers leave the field blank.
 - Flights and stays: Skyscanner's Indicative Prices APIs match flexible month and destination discovery, but API access requires partner approval and an API key. Until access is configured, displayed flight and stay prices remain examples.
 
 ## Stack
