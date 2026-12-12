@@ -10,7 +10,6 @@ export default function Home() {
   const [month, setMonth] = useState("June 2027");
   const [submittedMonth, setSubmittedMonth] = useState("June 2027");
   const [origin, setOrigin] = useState("");
-  const [originEstimated, setOriginEstimated] = useState(false);
   const originEditedRef = useRef(false);
   const [budget, setBudget] = useState("1500");
   const [region, setRegion] = useState("Anywhere");
@@ -26,7 +25,6 @@ export default function Home() {
       .then((data: { origin?: string }) => {
         if (current && !originEditedRef.current && data.origin) {
           setOrigin(data.origin);
-          setOriginEstimated(true);
         }
       })
       .catch(() => undefined);
@@ -103,7 +101,7 @@ export default function Home() {
 
         <form className="search-panel" onSubmit={(event) => { event.preventDefault(); setSubmittedMonth(month); }}>
           <label className="field"><span className="field-label">I want to travel in</span><span className="field-control"><span className="field-icon">▦</span><input aria-label="Travel month" value={month} onChange={(event) => setMonth(event.target.value)} /></span></label>
-          <label className="field"><span className="field-label">Flying from</span><span className="field-control"><span className="field-icon">⌖</span><input aria-label="Origin airport or city" placeholder="Airport or city" value={origin} onChange={(event) => { originEditedRef.current = true; setOriginEstimated(false); setOrigin(event.target.value); }} /></span>{originEstimated ? <span className="field-hint">Estimated from your IP · edit anytime</span> : null}</label>
+          <label className="field"><span className="field-label">Flying from</span><span className="field-control"><span className="field-icon">⌖</span><input aria-label="Origin airport or city" placeholder="Airport or city" value={origin} onChange={(event) => { originEditedRef.current = true; setOrigin(event.target.value); }} /></span></label>
           <label className="field budget-field"><span className="field-label">Total budget per person</span><span className="field-control"><span className="field-icon">$</span><input aria-label="Total budget" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value)} /><span className="budget-suffix">USD</span></span></label>
           <button className="find-button" type="submit">Find my places <span>↗</span></button>
           <div className="panel-footnote"><span>✳</span> Weather and holidays use live APIs. The budget filter still uses example prices.</div>
