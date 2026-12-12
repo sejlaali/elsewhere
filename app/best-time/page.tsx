@@ -70,6 +70,47 @@ export default function BestTimePage() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, selectedPlace]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const destination = params.get("destination");
+    const country = params.get("country");
+    const countryCode = params.get("countryCode");
+    const latitude = Number(params.get("latitude"));
+    const longitude = Number(params.get("longitude"));
+    if (!destination || !country || !countryCode || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+
+    const place: PlaceOption = {
+      id: `country-${countryCode}`,
+      name: destination,
+      detail: `Capital city, ${country}`,
+      country,
+      countryCode,
+      latitude,
+      longitude,
+      kind: "city",
+    };
+    const requestedYear = params.get("month")?.match(/\b(20\d{2})\b/)?.[1] ?? "2027";
+    setQuery(destination);
+    setSelectedPlace(place);
+    setYear(requestedYear);
+    setLoading(true);
+    const seasonParams = new URLSearchParams({
+      name: destination,
+      countryCode,
+      latitude: String(latitude),
+      longitude: String(longitude),
+      year: requestedYear,
+    });
+    fetch(`/api/seasonality?${seasonParams}`)
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "Season data is unavailable.");
+        setSeasonality(body as Seasonality);
+      })
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Season data is unavailable."))
+      .finally(() => setLoading(false));
+  }, []);
+
   async function showSeasonality(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedPlace) return;
