@@ -2,9 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { destinations, googleFlightsUrl, regions } from "./data/destinations";
+import { destinations, googleFlightsUrl, regions, type Destination } from "./data/destinations";
 import { parseTravelMonth } from "./lib/travel-month";
-import type { SeasonalRecommendation } from "./lib/seasonal-data";
+
+type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destination, "airfare" | "stay">> & {
+  averageHighC: number;
+  averageLowC: number;
+  averageRainMm: number;
+  wetDayPercent: number;
+  heavyRainRisk: boolean;
+  weatherScore: number;
+};
 
 export default function Home() {
   const [month, setMonth] = useState("June 2027");
@@ -14,9 +22,10 @@ export default function Home() {
   const [budget, setBudget] = useState("1500");
   const [region, setRegion] = useState("Anywhere");
   const [query, setQuery] = useState("");
-  const [seasonBySlug, setSeasonBySlug] = useState<Record<string, SeasonalRecommendation>>({});
+  const [recommendations, setRecommendations] = useState<DiscoverPlace[]>([]);
   const [seasonLoading, setSeasonLoading] = useState(true);
   const [seasonError, setSeasonError] = useState("");
+  const [showCount, setShowCount] = useState(24);
 
   useEffect(() => {
     let current = true;
@@ -47,31 +56,48 @@ export default function Home() {
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error ?? "Season data is unavailable.");
-        return body.recommendations as SeasonalRecommendation[];
+        return body.recommendations as DiscoverPlace[];
       })
       .then((recommendations) => {
         if (!current) return;
-        setSeasonBySlug(Object.fromEntries(recommendations.map((recommendation) => [recommendation.slug, recommendation])));
+        setRecommendations(recommendations);
       })
       .catch((error: unknown) => {
         if (!current) return;
         setSeasonError(error instanceof Error ? error.message : "Season data is unavailable.");
-        setSeasonBySlug({});
+        setRecommendations([]);
       })
       .finally(() => { if (current) setSeasonLoading(false); });
 
     return () => { current = false; };
   }, [submittedMonth]);
 
-  const visibleDestinations = useMemo(() => destinations.filter((place) => {
+  useEffect(() => { setShowCount(24); }, [region, query, budget]);
+
+  const visibleDestinations = useMemo(() => recommendations.filter((place) => {
     const matchesRegion = region === "Anywhere" || place.region === region;
     const matchesSearch = `${place.name} ${place.country}`.toLowerCase().includes(query.toLowerCase());
-    const total = place.airfare + place.stay * 7;
-    const season = seasonBySlug[place.slug];
-    const weatherIsSuitable = !season || !season.heavyRainRisk;
-    return matchesRegion && matchesSearch && total <= Number(budget || 0) && weatherIsSuitable;
-  }).sort((a, b) => (seasonBySlug[b.slug]?.weatherScore ?? b.score) - (seasonBySlug[a.slug]?.weatherScore ?? a.score)), [region, query, budget, seasonBySlug]);
-  const filteredForRain = Object.values(seasonBySlug).filter((season) => season.heavyRainRisk).length;
+    const total = place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
+    const weatherIsSuitable = !place.heavyRainRisk;
+    return matchesRegion && matchesSearch && (total === null || total <= Number(budget || 0)) && weatherIsSuitable;
+  }).sort((a, b) => b.weatherScore - a.weatherScore), [region, query, budget, recommendations]);
+  const shownDestinations = visibleDestinations.slice(0, showCount);
+  const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
+  const seedSlugs = new Set(destinations.map((place) => place.slug));
+
+  function destinationGuideUrl(place: DiscoverPlace) {
+    if (seedSlugs.has(place.slug)) return `/destinations/${place.slug}?month=${encodeURIComponent(month)}&from=${encodeURIComponent(origin)}`;
+    const params = new URLSearchParams({
+      destination: place.name,
+      country: place.country,
+      countryCode: place.countryCode,
+      latitude: String(place.latitude),
+      longitude: String(place.longitude),
+      month,
+      from: origin,
+    });
+    return `/best-time?${params.toString()}`;
+  }
 
   return (
     <main className="app-shell">
@@ -104,31 +130,31 @@ export default function Home() {
           <label className="field"><span className="field-label">Flying from</span><span className="field-control"><span className="field-icon">⌖</span><input aria-label="Origin airport or city" placeholder="Airport or city" value={origin} onChange={(event) => { originEditedRef.current = true; setOrigin(event.target.value); }} /></span></label>
           <label className="field budget-field"><span className="field-label">Total budget per person</span><span className="field-control"><span className="field-icon">$</span><input aria-label="Total budget" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value)} /><span className="budget-suffix">USD</span></span></label>
           <button className="find-button" type="submit">Find my places <span>↗</span></button>
-          <div className="panel-footnote"><span>✳</span> Weather and holidays use live APIs. The budget filter still uses example prices.</div>
+          <div className="panel-footnote"><span>✳</span> Weather rankings cover country capitals worldwide. Budget filtering applies where sample flight and stay prices are available.</div>
         </form>
 
         <div className="results-bar">
-          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> places to explore</span><span className="sample-note"> · {seasonError ? "weather data unavailable" : "ranked by weather fit"}</span></div>
+          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> places to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : "ranked by rainfall signal"}</span></div>
           <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         <div className="cards-grid">
-          {visibleDestinations.map((place, index) => <article className="destination-card" key={place.name}>
+          {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
             <div className="card-photo" style={{ backgroundImage: `url(https://images.unsplash.com/${place.image}?auto=format&fit=crop&w=950&q=85)` }}>
-              <Link className="photo-link" href={`/destinations/${place.slug}?month=${encodeURIComponent(month)}&from=${encodeURIComponent(origin)}`} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
-              <span className="card-index">0{index + 1}</span><span className="match-pill">✳ {seasonBySlug[place.slug] ? `${seasonBySlug[place.slug].weatherScore}% weather fit` : `${place.score}% sample fit`}</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
+              <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
+              <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">✳ {place.weatherScore}% rain fit</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
             </div>
-            <div className="card-content"><Link className="destination-title destination-title-link" href={`/destinations/${place.slug}?month=${encodeURIComponent(month)}&from=${encodeURIComponent(origin)}`}><div><h3>{place.name} <span>{place.flag}</span></h3><p>{place.country} <span>·</span> {place.tag}</p></div><span className="arrow-circle">↗</span></Link>
+            <div className="card-content"><Link className="destination-title destination-title-link" href={destinationGuideUrl(place)}><div><h3>{place.name} <span>{place.flag}</span></h3><p>{place.country} <span>·</span> {place.tag}</p></div><span className="arrow-circle">↗</span></Link>
               <p className="card-note">{place.note}</p>
-              <div className="weather-row"><span className="weather-icon">☀</span><b>{seasonBySlug[place.slug] ? `${seasonBySlug[place.slug].averageLowC}–${seasonBySlug[place.slug].averageHighC}°C` : place.weather}</b><span className="weather-divider" /><span>{seasonBySlug[place.slug]?.rainSummary ?? place.rain}</span></div>
-              {seasonBySlug[place.slug]?.holidays.length ? <p className="holiday-note">Dates to note: {seasonBySlug[place.slug].holidays.slice(0, 2).map((holiday) => `${holiday.name} · ${holiday.date.slice(8, 10)}`).join("; ")}</p> : null}
-              <div className="cost-row"><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>${place.airfare}<small> round trip</small></b></div><div className="cost-separator" /><div><span className="cost-label">STAY / NIGHT</span><b>${place.stay}<small> avg.</small></b></div></div>
+              <div className="weather-row"><span className="weather-icon">☂</span><b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days in sample</span></div>
+              <div className="cost-row">{place.airfare != null && place.stay != null ? <><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>${place.airfare}<small> round trip</small></b></div><div className="cost-separator" /><div><span className="cost-label">STAY / NIGHT</span><b>${place.stay}<small> avg.</small></b></div></> : <><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>Compare fares</b></div><div className="cost-separator" /><div><span className="cost-label">STAYS</span><b>Check rates</b></div></>}</div>
               <a className="flight-link" href={googleFlightsUrl(origin, `${place.name}, ${place.country}`, month)} target="_blank" rel="noreferrer">Compare flights <span>↗</span></a>
             </div>
           </article>)}
-          {visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>Try a higher budget or choose another region.</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
+          {!seasonLoading && visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>Try a higher budget or choose another region.</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
         </div>
-        <p className="data-disclaimer">{seasonLoading ? "Loading 10-year climate patterns and public holidays…" : seasonError ? `Live weather data is temporarily unavailable. ${seasonError}` : "Climate fit uses 2016–2025 historical weather; national holidays come from Nager.Date. High-rainfall months are filtered out. Flight and stay prices, including the budget filter, remain examples until Skyscanner partner API access is available."}{filteredForRain > 0 && !seasonError ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
+        {visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
+        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and rainfall patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : "Rain ranking uses the prior available year's rainfall at each capital or representative location. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Flight and stay prices remain examples where shown; compare fares for other destinations."}{filteredForRain > 0 && !seasonError ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
       </section>
 
       <section className="season-guide-promo" id="season-guide">
