@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSeasonalRecommendations } from "../../lib/seasonal-data";
+import { getWorldRecommendations } from "../../lib/world-recommendations";
 
 export async function GET(request: NextRequest) {
   const value = request.nextUrl.searchParams.get("month") ?? "";
@@ -9,8 +9,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const recommendations = await getSeasonalRecommendations(Number(match[1]), Number(match[2]));
-    return NextResponse.json({ recommendations, sources: ["Open-Meteo Historical Weather API", "Nager.Date public holiday API v4"] });
+    const recommendations = await getWorldRecommendations(Number(match[1]), Number(match[2]));
+    return NextResponse.json({ recommendations, sources: ["Mledoze country directory", "World capital coordinates", "Open-Meteo Historical Weather API"] });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Weather data could not be loaded.";
     return NextResponse.json({ error: message }, { status: 502 });
