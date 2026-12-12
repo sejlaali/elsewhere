@@ -61,7 +61,7 @@ export const destinations: Destination[] = [
   },
 ];
 
-export const regions = ["Anywhere", "Europe", "Asia", "Americas", "Africa"];
+export const regions = ["Anywhere", "Europe", "Asia", "Americas", "Africa", "Oceania"];
 
 export function googleFlightsUrl(origin: string, destination: string, month: string) {
   const route = origin.trim()
