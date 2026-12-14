@@ -72,7 +72,7 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
       </header>
 
       <section className="country-guide-hero">
-        <DestinationPhoto city={countryName} country={countryName} latitude={latitude} longitude={longitude} />
+        <DestinationPhoto city={climateCity} country={countryName} latitude={latitude} longitude={longitude} fallbackImage={climate?.image} />
         <div className="country-guide-shade" />
         <div className="country-guide-copy">
           <div className="eyebrow"><span className="eyebrow-line" /> YOUR {month.toUpperCase()} COUNTRY GUIDE</div>
