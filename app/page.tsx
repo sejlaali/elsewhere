@@ -27,7 +27,6 @@ export default function Home() {
   const [seasonLoading, setSeasonLoading] = useState(true);
   const [seasonError, setSeasonError] = useState("");
   const [showCount, setShowCount] = useState(24);
-  const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
   useEffect(() => {
     let current = true;
@@ -138,30 +137,10 @@ export default function Home() {
 
         <div className="results-bar">
           <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> places to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : "ranked by rainfall signal"}</span></div>
-          <div className="filters"><div className="view-toggle" role="group" aria-label="Places view"><button type="button" aria-pressed={viewMode === "list"} className={viewMode === "list" ? "selected" : ""} onClick={() => setViewMode("list")}>List</button><button type="button" aria-pressed={viewMode === "map"} className={viewMode === "map" ? "selected" : ""} onClick={() => setViewMode("map")}>Map</button></div><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+          <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
-        {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : viewMode === "map" ? <div className="places-map-wrap"><svg className="places-map" viewBox="0 0 1000 500" role="group" aria-label="Map of matching destinations">
-          <rect width="1000" height="500" rx="14" className="map-water" />
-          <g className="map-graticule"><path d="M0 125H1000M0 250H1000M0 375H1000M250 0V500M500 0V500M750 0V500" /></g>
-          <g className="map-land">
-            <path d="M78 93 122 63 194 62 235 82 259 113 246 142 222 152 211 177 185 194 169 234 147 253 132 226 126 190 105 171 96 138 77 119Z" />
-            <path d="M224 258 251 268 274 301 281 345 266 393 247 425 232 397 224 359 208 328 211 290Z" />
-            <path d="M421 83 459 67 492 77 509 98 489 113 455 109 433 102Z" />
-            <path d="M470 127 503 119 534 137 551 172 541 216 526 259 512 302 488 329 468 300 461 262 444 221 448 180 434 150Z" />
-            <path d="M502 85 552 67 615 70 663 91 710 99 738 119 781 120 821 143 850 169 832 193 794 187 772 205 730 202 698 186 660 183 628 165 592 164 564 146 532 142Z" />
-            <path d="M548 182 573 181 600 202 610 236 594 260 575 246 562 220Z" />
-            <path d="M763 279 806 266 846 279 868 302 856 333 825 347 791 336 770 312Z" />
-            <path d="M875 390 904 378 927 391 921 414 894 422 876 409Z" />
-            <path d="M140 42 180 30 216 39 204 51 163 55Z" />
-            <path d="M705 244 722 239 733 251 724 265 709 261Z" />
-          </g>
-          <g className="map-markers">{visibleDestinations.map((place) => {
-            const x = ((place.longitude + 180) / 360) * 1000;
-            const y = ((90 - place.latitude) / 180) * 500;
-            return <a key={place.slug} href={destinationGuideUrl(place)} className="map-marker" aria-label={`${place.name}, ${place.country}`}><title>{place.name}, {place.country}{place.weatherAvailable ? ` · ${place.averageRainMm} mm rain` : " · weather check pending"}</title><circle cx={x} cy={y} r="5" /><circle cx={x} cy={y} r="11" className="map-marker-halo" /></a>;
-          })}</g>
-        </svg><div className="map-legend"><span><i /> {visibleDestinations.length} destinations shown</span><span>Choose a marker to open its travel guide</span></div></div> : <div className="cards-grid">
+        {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
             <div className="card-photo" style={{ backgroundImage: `url(https://images.unsplash.com/${place.image}?auto=format&fit=crop&w=950&q=85)` }}>
               <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
@@ -176,7 +155,7 @@ export default function Home() {
           </article>)}
           {!seasonLoading && visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>Try a higher budget or choose another region.</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
         </div>}
-        {!seasonLoading && viewMode === "list" && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
+        {!seasonLoading && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
         <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and rainfall patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Rain ranking uses the prior available year's rainfall at each capital or representative location. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Flight and stay prices remain examples where shown; compare fares for other destinations."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
       </section>
 
