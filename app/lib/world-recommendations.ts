@@ -28,6 +28,7 @@ export type WorldRecommendation = {
   slug: string;
   name: string;
   country: string;
+  representativeCity: string;
   countryCode: string;
   region: string;
   flag: string;
@@ -86,10 +87,10 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
     place.countryCode === countryCode && place.name.toLocaleLowerCase() === (capital ?? "").toLocaleLowerCase(),
   );
   return {
-    ...(seed ?? {}),
-    slug: seed?.slug ?? `country-${countryCode.toLowerCase()}`,
-    name: capital || name,
+    slug: `country-${countryCode.toLowerCase()}`,
+    name,
     country: name,
+    representativeCity: capital || name,
     countryCode,
     region,
     flag: country.flag ?? "🌍",
@@ -99,8 +100,8 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
     weather: seed?.weather ?? "",
     rain: seed?.rain ?? "",
     score: seed?.score ?? 0,
-    note: seed?.note ?? `A seasonal climate profile for ${capital ? `${capital}, ` : ""}${name}.`,
-    tag: seed?.tag ?? "Country capital",
+    note: `Country weather is represented by ${capital || name}; conditions vary by region.`,
+    tag: "Country guide",
     days: seed?.days ?? "7 days",
     overview: seed?.overview ?? `Explore ${capital ? `${capital}, the capital of ` : ""}${name}. This guide uses historical climate patterns to help you choose when to visit.`,
     highlights: seed?.highlights ?? [`Explore ${capital || name}`, "Check local events and opening days", "Compare routes and nearby stays"],
@@ -177,7 +178,9 @@ export async function getWorldRecommendations(year: number, month: number): Prom
           weatherScore: 0,
           rainSummary: "Rainfall data temporarily unavailable",
         };
-    const matchedSeed = destinations.find((seed) => seed.slug === place.slug);
+    const matchedSeed = destinations.find((seed) =>
+      seed.countryCode === place.countryCode && seed.name.toLocaleLowerCase() === place.representativeCity.toLocaleLowerCase(),
+    );
     return {
       ...place,
       ...(matchedSeed ? { airfare: matchedSeed.airfare, stay: matchedSeed.stay } : {}),
@@ -189,44 +192,6 @@ export async function getWorldRecommendations(year: number, month: number): Prom
     } as WorldRecommendation;
   });
 
-  // Retain curated non-capital destinations such as Kyoto in addition to every country's capital.
-  const seedSlugs = new Set(recommendations.map((place) => place.slug));
-  const customSeeds = destinations.filter((place) => !seedSlugs.has(place.slug));
-  if (customSeeds.length && weatherAvailable) {
-    const { getSeasonalRecommendations } = await import("./seasonal-data");
-    const seedSeasons = await getSeasonalRecommendations(year, month);
-    for (const place of customSeeds) {
-      const season = seedSeasons.find((item) => item.slug === place.slug);
-      if (!season) continue;
-      recommendations.push({
-        ...place,
-        weather: `${season.averageLowC}–${season.averageHighC}°C`,
-        rain: season.rainSummary,
-        averageHighC: season.averageHighC,
-        averageLowC: season.averageLowC,
-        averageRainMm: season.averageRainMm,
-        wetDayPercent: season.wetDayPercent,
-        heavyRainRisk: season.heavyRainRisk,
-        weatherScore: season.weatherScore,
-        rainSummary: season.rainSummary,
-        weatherAvailable,
-      });
-    }
-  } else if (customSeeds.length) {
-    for (const place of customSeeds) {
-      recommendations.push({
-        ...place,
-        averageHighC: 0,
-        averageLowC: 0,
-        averageRainMm: 0,
-        wetDayPercent: 0,
-        heavyRainRisk: false,
-        weatherScore: 0,
-        rainSummary: "Rainfall data temporarily unavailable",
-        weatherAvailable: false,
-      });
-    }
-  }
-  return recommendations.sort((a, b) => b.weatherScore - a.weatherScore || a.name.localeCompare(b.name));
+  return recommendations.sort((a, b) => b.weatherScore - a.weatherScore || a.country.localeCompare(b.country));
 }
 
