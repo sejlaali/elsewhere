@@ -100,7 +100,7 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
     weather: seed?.weather ?? "",
     rain: seed?.rain ?? "",
     score: seed?.score ?? 0,
-    note: `Country weather is represented by ${capital || name}; conditions vary by region.`,
+    note: "Country weather is represented by its capital; conditions vary by region.",
     tag: "Country guide",
     days: seed?.days ?? "7 days",
     overview: seed?.overview ?? `Explore ${capital ? `${capital}, the capital of ` : ""}${name}. This guide uses historical climate patterns to help you choose when to visit.`,
