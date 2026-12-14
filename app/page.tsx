@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { destinations, googleFlightsUrl, regions, type Destination } from "./data/destinations";
+import { regions, type Destination } from "./data/destinations";
 import { parseTravelMonth } from "./lib/travel-month";
 import DestinationPhoto from "./components/destination-photo";
 
 type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destination, "airfare" | "stay">> & {
+  representativeCity: string;
   averageHighC: number;
   averageLowC: number;
   averageRainMm: number;
@@ -86,20 +87,9 @@ export default function Home() {
   const shownDestinations = visibleDestinations.slice(0, showCount);
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
-  const seedSlugs = new Set(destinations.map((place) => place.slug));
-
   function destinationGuideUrl(place: DiscoverPlace) {
-    if (seedSlugs.has(place.slug)) return `/destinations/${place.slug}?month=${encodeURIComponent(month)}&from=${encodeURIComponent(origin)}`;
-    const params = new URLSearchParams({
-      destination: place.name,
-      country: place.country,
-      countryCode: place.countryCode,
-      latitude: String(place.latitude),
-      longitude: String(place.longitude),
-      month,
-      from: origin,
-    });
-    return `/best-time?${params.toString()}`;
+    const params = new URLSearchParams({ month, from: origin });
+    return `/countries/${place.countryCode.toLowerCase()}?${params.toString()}`;
   }
 
   return (
@@ -137,21 +127,21 @@ export default function Home() {
         </form>
 
         <div className="results-bar">
-          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> places to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : "ranked by rainfall signal"}</span></div>
+          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : "ranked by rainfall signal"}</span></div>
           <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
-            <div className="card-photo">\n              <DestinationPhoto city={place.name} country={place.country} latitude={place.latitude} longitude={place.longitude} />
+            <div className="card-photo">\n              <DestinationPhoto city={place.country} country={place.country} latitude={place.latitude} longitude={place.longitude} />
               <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
               <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">{place.weatherAvailable ? `✳ ${place.weatherScore}% rain fit` : "Weather check pending"}</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
             </div>
-            <div className="card-content"><Link className="destination-title destination-title-link" href={destinationGuideUrl(place)}><div><h3>{place.name} <span>{place.flag}</span></h3><p>{place.country} <span>·</span> {place.tag}</p></div><span className="arrow-circle">↗</span></Link>
+            <div className="card-content"><Link className="destination-title destination-title-link" href={destinationGuideUrl(place)}><div><h3>{place.country} <span>{place.flag}</span></h3><p>{place.region} <span>·</span> Country guide</p></div><span className="arrow-circle">↗</span></Link>
               <p className="card-note">{place.note}</p>
               <div className="weather-row"><span className="weather-icon">☂</span>{place.weatherAvailable ? <><b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days in sample</span></> : <span>Rainfall data temporarily unavailable</span>}</div>
-              <div className="cost-row">{place.airfare != null && place.stay != null ? <><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>${place.airfare}<small> round trip</small></b></div><div className="cost-separator" /><div><span className="cost-label">STAY / NIGHT</span><b>${place.stay}<small> avg.</small></b></div></> : <><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>Compare fares</b></div><div className="cost-separator" /><div><span className="cost-label">STAYS</span><b>Check rates</b></div></>}</div>
-              <a className="flight-link" href={googleFlightsUrl(origin, `${place.name}, ${place.country}`, month)} target="_blank" rel="noreferrer">Compare flights <span>↗</span></a>
+              <div className="cost-row">{place.airfare != null && place.stay != null ? <><div><span className="cost-label">SAMPLE FLIGHT</span><b>${place.airfare}<small> round trip</small></b></div><div className="cost-separator" /><div><span className="cost-label">SAMPLE STAY / NIGHT</span><b>${place.stay}<small> avg.</small></b></div></> : <><div><span className="cost-label">SAMPLE FLIGHT</span><b>Compare fares</b></div><div className="cost-separator" /><div><span className="cost-label">SAMPLE STAYS</span><b>Check rates</b></div></>}</div>
+              <Link className="flight-link" href={destinationGuideUrl(place)}>Explore country &amp; cities <span>↗</span></Link>
             </div>
           </article>)}
           {!seasonLoading && visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>Try a higher budget or choose another region.</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
