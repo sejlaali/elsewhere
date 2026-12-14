@@ -12,6 +12,7 @@ type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destin
   wetDayPercent: number;
   heavyRainRisk: boolean;
   weatherScore: number;
+  weatherAvailable: boolean;
 };
 
 export default function Home() {
@@ -83,6 +84,7 @@ export default function Home() {
   }).sort((a, b) => b.weatherScore - a.weatherScore), [region, query, budget, recommendations]);
   const shownDestinations = visibleDestinations.slice(0, showCount);
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
+  const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
   const seedSlugs = new Set(destinations.map((place) => place.slug));
 
   function destinationGuideUrl(place: DiscoverPlace) {
@@ -134,7 +136,7 @@ export default function Home() {
         </form>
 
         <div className="results-bar">
-          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> places to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : "ranked by rainfall signal"}</span></div>
+          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> places to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : "ranked by rainfall signal"}</span></div>
           <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
@@ -142,11 +144,11 @@ export default function Home() {
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
             <div className="card-photo" style={{ backgroundImage: `url(https://images.unsplash.com/${place.image}?auto=format&fit=crop&w=950&q=85)` }}>
               <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
-              <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">✳ {place.weatherScore}% rain fit</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
+              <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">{place.weatherAvailable ? `✳ ${place.weatherScore}% rain fit` : "Weather check pending"}</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
             </div>
             <div className="card-content"><Link className="destination-title destination-title-link" href={destinationGuideUrl(place)}><div><h3>{place.name} <span>{place.flag}</span></h3><p>{place.country} <span>·</span> {place.tag}</p></div><span className="arrow-circle">↗</span></Link>
               <p className="card-note">{place.note}</p>
-              <div className="weather-row"><span className="weather-icon">☂</span><b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days in sample</span></div>
+              <div className="weather-row"><span className="weather-icon">☂</span>{place.weatherAvailable ? <><b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days in sample</span></> : <span>Rainfall data temporarily unavailable</span>}</div>
               <div className="cost-row">{place.airfare != null && place.stay != null ? <><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>${place.airfare}<small> round trip</small></b></div><div className="cost-separator" /><div><span className="cost-label">STAY / NIGHT</span><b>${place.stay}<small> avg.</small></b></div></> : <><div><span className="cost-label">FLIGHT FROM {origin.trim() ? origin.toUpperCase() : "YOUR CITY"}</span><b>Compare fares</b></div><div className="cost-separator" /><div><span className="cost-label">STAYS</span><b>Check rates</b></div></>}</div>
               <a className="flight-link" href={googleFlightsUrl(origin, `${place.name}, ${place.country}`, month)} target="_blank" rel="noreferrer">Compare flights <span>↗</span></a>
             </div>
@@ -154,7 +156,7 @@ export default function Home() {
           {!seasonLoading && visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>Try a higher budget or choose another region.</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
         </div>
         {visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
-        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and rainfall patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : "Rain ranking uses the prior available year's rainfall at each capital or representative location. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Flight and stay prices remain examples where shown; compare fares for other destinations."}{filteredForRain > 0 && !seasonError ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
+        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and rainfall patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Rain ranking uses the prior available year's rainfall at each capital or representative location. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Flight and stay prices remain examples where shown; compare fares for other destinations."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
       </section>
 
       <section className="season-guide-promo" id="season-guide">
