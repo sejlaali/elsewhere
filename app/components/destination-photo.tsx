@@ -15,7 +15,7 @@ export default function DestinationPhoto({ city, country, latitude, longitude, f
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ city, country, lat: String(latitude), lon: String(longitude) });
+    const params = new URLSearchParams({ city, country, lat: String(latitude), lon: String(longitude), v: "2" });
     fetch(`/api/destination-image?${params}`)
       .then((response) => response.json())
       .then((data: { image: string | null; source: string | null }) => { if (active) setPhoto(data); })

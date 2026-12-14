@@ -12,8 +12,8 @@ function isSceneryImage(url: string | undefined) {
   if (!url) return false;
   try {
     const filename = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "").toLowerCase();
-    if (/\\.(svg|gif)$/.test(filename)) return false;
-    return !/(^|[_\\s-])(flag|map|locator|location|outline|coat[_\\s-]?of[_\\s-]?arms|emblem|seal|logo|blank|position)([_\\s.-]|$)/.test(filename);
+    if (/\.(svg|gif)$/.test(filename)) return false;
+    return !/(^|[_\s-])(flag|map|locator|location|outline|coat[_\s-]?of[_\s-]?arms|emblem|seal|logo|blank|position)([_\s.-]|$)/.test(filename);
   } catch {
     return false;
   }
