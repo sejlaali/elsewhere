@@ -44,11 +44,12 @@ export default function BestTimePage() {
   const [selectedPlace, setSelectedPlace] = useState<PlaceOption | null>(null);
   const [year, setYear] = useState("2027");
   const [origin, setOrigin] = useState("");
+  const [requestedFlightMonth, setRequestedFlightMonth] = useState<string | null>(null);
   const [seasonality, setSeasonality] = useState<Seasonality | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const flightMonth = seasonality?.bestMonths[0] ?? "June";
+  const flightMonth = requestedFlightMonth ?? seasonality?.bestMonths[0] ?? "June";
 
   useEffect(() => {
     if (query.trim().length < 2 || selectedPlace) {
@@ -94,8 +95,10 @@ export default function BestTimePage() {
       kind: "city",
     };
     const requestedYear = params.get("month")?.match(/\b(20\d{2})\b/)?.[1] ?? "2027";
+    const requestedMonth = params.get("month")?.match(/^([A-Za-z]+)/)?.[1];
     setQuery(destination);
     if (requestedOrigin) setOrigin(requestedOrigin);
+    if (requestedMonth) setRequestedFlightMonth(requestedMonth);
     setSelectedPlace(place);
     setYear(requestedYear);
     setLoading(true);
