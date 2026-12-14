@@ -25,7 +25,13 @@ export default function CountryCityOptions({ cities, featuredCities, country, co
     const normalize = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+(shi|ku)$/i, "").replace(/[^a-z0-9]/g, "");
     const needle = normalize(query);
     const matches = cities.filter((city) => normalize(city).includes(needle));
-    return [...new Map(matches.map((city) => [normalize(city), city])).values()];
+    return [...new Map(matches.map((city) => [normalize(city), city])).values()].sort((a, b) => {
+      const aName = normalize(a);
+      const bName = normalize(b);
+      const aRank = aName === needle ? 0 : aName.startsWith(needle) ? 1 : 2;
+      const bRank = bName === needle ? 0 : bName.startsWith(needle) ? 1 : 2;
+      return aRank - bRank || a.length - b.length || a.localeCompare(b);
+    });
   }, [cities, featuredCities, query]);
 
   async function openCity(city: string) {
