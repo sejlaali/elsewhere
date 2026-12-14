@@ -7,9 +7,10 @@ type DestinationPhotoProps = {
   country: string;
   latitude: number;
   longitude: number;
+  fallbackImage?: string;
 };
 
-export default function DestinationPhoto({ city, country, latitude, longitude }: DestinationPhotoProps) {
+export default function DestinationPhoto({ city, country, latitude, longitude, fallbackImage }: DestinationPhotoProps) {
   const [photo, setPhoto] = useState<{ image: string | null; source: string | null } | null>(null);
 
   useEffect(() => {
@@ -24,7 +25,7 @@ export default function DestinationPhoto({ city, country, latitude, longitude }:
 
   return (
     <>
-      {photo?.image ? <img className="destination-photo-image" src={photo.image} alt={`${city}, ${country}`} /> : null}
+      {photo?.image || fallbackImage ? <img className="destination-photo-image" src={photo?.image ?? `https://images.unsplash.com/${fallbackImage}?auto=format&fit=crop&w=1100&q=85`} alt={`Scenery in ${country}`} /> : null}
       {photo?.source ? <a className="photo-credit" href={photo.source} target="_blank" rel="noreferrer" aria-label={`Photo source for ${city}, ${country}`}>Photo source ↗</a> : null}
     </>
   );

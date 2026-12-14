@@ -3,9 +3,21 @@ import { NextRequest, NextResponse } from "next/server";
 type Summary = {
   type?: string;
   thumbnail?: { source?: string };
+  originalimage?: { source?: string };
   content_urls?: { desktop?: { page?: string } };
   coordinates?: { lat?: number; lon?: number };
 };
+
+function isSceneryImage(url: string | undefined) {
+  if (!url) return false;
+  try {
+    const filename = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "").toLowerCase();
+    if (/\\.(svg|gif)$/.test(filename)) return false;
+    return !/(^|[_\\s-])(flag|map|locator|location|outline|coat[_\\s-]?of[_\\s-]?arms|emblem|seal|logo|blank|position)([_\\s.-]|$)/.test(filename);
+  } catch {
+    return false;
+  }
+}
 
 function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   const radians = (degrees: number) => degrees * Math.PI / 180;
@@ -35,14 +47,18 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const citySummary = await getSummary(city);
+    const countrySummary = await getSummary(country);
+    const matchingCountry = countrySummary?.type === "standard" && isSceneryImage(countrySummary.thumbnail?.source)
+      ? countrySummary
+      : null;
+    const citySummary = matchingCountry ? null : await getSummary(city);
     const cityIsNearDestination = citySummary?.coordinates
       ? distanceKm(lat, lon, citySummary.coordinates.lat ?? lat, citySummary.coordinates.lon ?? lon) < 500
       : true;
-    const matchingCity = citySummary?.type === "standard" && citySummary.thumbnail?.source && cityIsNearDestination
+    const matchingCity = citySummary?.type === "standard" && isSceneryImage(citySummary.thumbnail?.source) && cityIsNearDestination
       ? citySummary
       : null;
-    const summary = matchingCity ?? await getSummary(country);
+    const summary = matchingCountry ?? matchingCity;
     return NextResponse.json({
       image: summary?.thumbnail?.source ?? null,
       source: summary?.content_urls?.desktop?.page ?? null,
