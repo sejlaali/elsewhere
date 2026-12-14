@@ -133,7 +133,7 @@ export default function Home() {
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
-            <div className="card-photo">\n              <DestinationPhoto city={place.country} country={place.country} latitude={place.latitude} longitude={place.longitude} />
+            <div className="card-photo">\n              <DestinationPhoto city={place.representativeCity} country={place.country} latitude={place.latitude} longitude={place.longitude} fallbackImage={place.image} />
               <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
               <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">{place.weatherAvailable ? `✳ ${place.weatherScore}% rain fit` : "Weather check pending"}</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
             </div>
