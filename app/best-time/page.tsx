@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { googleFlightsUrl } from "../data/destinations";
 
 type PlaceOption = {
   id: string;
@@ -42,6 +43,7 @@ export default function BestTimePage() {
   const [places, setPlaces] = useState<PlaceOption[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<PlaceOption | null>(null);
   const [year, setYear] = useState("2027");
+  const [origin, setOrigin] = useState("");
   const [seasonality, setSeasonality] = useState<Seasonality | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -75,6 +77,7 @@ export default function BestTimePage() {
     const destination = params.get("destination");
     const country = params.get("country");
     const countryCode = params.get("countryCode");
+    const requestedOrigin = params.get("from");
     const latitude = Number(params.get("latitude"));
     const longitude = Number(params.get("longitude"));
     if (!destination || !country || !countryCode || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
@@ -91,6 +94,7 @@ export default function BestTimePage() {
     };
     const requestedYear = params.get("month")?.match(/\b(20\d{2})\b/)?.[1] ?? "2027";
     setQuery(destination);
+    if (requestedOrigin) setOrigin(requestedOrigin);
     setSelectedPlace(place);
     setYear(requestedYear);
     setLoading(true);
@@ -110,6 +114,14 @@ export default function BestTimePage() {
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Season data is unavailable."))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (origin) return;
+    fetch("/api/origin")
+      .then((response) => response.json())
+      .then((data: { origin?: string }) => { if (data.origin) setOrigin(data.origin); })
+      .catch(() => undefined);
+  }, [origin]);
 
   async function showSeasonality(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,6 +177,10 @@ export default function BestTimePage() {
         </form>
 
         {error ? <p className="season-error" role="alert">{error}</p> : null}
+        {selectedPlace ? <section className="season-flight-card" aria-label="Compare flights">
+          <div><span className="fact-label">FLIGHTS TO {selectedPlace.country.toUpperCase()}</span><h2>{selectedPlace.name}</h2><p>Compare fares from {origin || "your preferred airport"} for {year}.</p></div>
+          <a className="find-button season-flight-link" href={googleFlightsUrl(origin, `${selectedPlace.name}, ${selectedPlace.country}`, year)} target="_blank" rel="noopener noreferrer">Open Google Flights <span>↗</span></a>
+        </section> : null}
         {seasonality ? <section className="year-results" aria-live="polite">
           <div className="year-results-heading">
             <div><div className="eyebrow dark"><span className="eyebrow-line" /> YOUR YEAR IN {seasonality.destination.toUpperCase()}</div><h2>Find your <em>sweet spot.</em></h2></div>

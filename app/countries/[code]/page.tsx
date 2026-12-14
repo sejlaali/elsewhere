@@ -87,7 +87,7 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
           <span className="best-month-icon">☂</span>
           <div><small>COUNTRY WEATHER SNAPSHOT · {month.toUpperCase()}</small><b>{climate?.weatherAvailable ? `${climate.averageRainMm} mm rain · ${climate.wetDayPercent}% wet days` : "Rainfall data temporarily unavailable"}</b><p>Climate represented by {climateCity}; use a city below for its own month-by-month guide.</p></div>
         </div>
-        <CountryCityOptions cities={cityOptions} featuredCities={[...new Set([capital, ...curatedCities])]} country={countryName} countryCode={countryCode} month={month} />
+        <CountryCityOptions cities={cityOptions} featuredCities={[...new Set([capital, ...curatedCities])]} country={countryName} countryCode={countryCode} month={month} origin={query.from ?? ""} />
         <p className="season-source-note">Country weather is based on rainfall at the capital or representative location for the selected month. City guides use historical local climate records. Country and city directory: CountriesNow API.</p>
       </section>
       <footer><Link className="brand" href="/"><span className="brand-mark">e</span><span>elsewhere</span></Link><span>Go where the month takes you.</span><Link href="/#discover">Browse countries ↗</Link></footer>
