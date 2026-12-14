@@ -17,9 +17,16 @@ type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destin
   weatherAvailable: boolean;
 };
 
+const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export default function Home() {
-  const [month, setMonth] = useState("June 2027");
-  const [submittedMonth, setSubmittedMonth] = useState("June 2027");
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const defaultTravelYear = currentYear + (now.getMonth() >= 6 ? 1 : 0);
+  const [monthName, setMonthName] = useState("June");
+  const [year, setYear] = useState(defaultTravelYear);
+  const month = `${monthName} ${year}`;
+  const [submittedMonth, setSubmittedMonth] = useState(month);
   const [origin, setOrigin] = useState("");
   const originEditedRef = useRef(false);
   const [budget, setBudget] = useState("1500");
@@ -29,6 +36,7 @@ export default function Home() {
   const [seasonLoading, setSeasonLoading] = useState(true);
   const [seasonError, setSeasonError] = useState("");
   const [showCount, setShowCount] = useState(24);
+  const yearOptions = Array.from({ length: 6 }, (_, index) => currentYear + index);
 
   useEffect(() => {
     let current = true;
@@ -95,7 +103,7 @@ export default function Home() {
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
   function destinationGuideUrl(place: DiscoverPlace) {
-    const params = new URLSearchParams({ month, from: origin });
+    const params = new URLSearchParams({ month: submittedMonth, from: origin });
     return `/countries/${place.countryCode.toLowerCase()}?${params.toString()}`;
   }
 
@@ -121,12 +129,12 @@ export default function Home() {
 
       <section className="discover-section" id="discover">
         <div className="section-heading">
-          <div><div className="eyebrow dark"><span className="eyebrow-line" /> YOUR MONTH, OPENED UP</div><h2>Where feels right<br />for <em>{month.split(" ")[0]}?</em></h2></div>
+          <div><div className="eyebrow dark"><span className="eyebrow-line" /> YOUR MONTH, OPENED UP</div><h2>Where feels right<br />for <em>{submittedMonth.split(" ")[0]}?</em></h2></div>
           <p className="section-intro">Good timing changes everything. Start with a month and we’ll surface the places worth putting on your list.</p>
         </div>
 
         <form className="search-panel" onSubmit={(event) => { event.preventDefault(); setSubmittedMonth(month); }}>
-          <label className="field"><span className="field-label">I want to travel in</span><span className="field-control"><span className="field-icon">▦</span><input aria-label="Travel month" value={month} onChange={(event) => setMonth(event.target.value)} /></span></label>
+          <label className="field"><span className="field-label">I want to travel in</span><span className="field-control month-year-controls"><span className="field-icon">▦</span><select aria-label="Travel month" value={monthName} onChange={(event) => setMonthName(event.target.value)}>{monthNames.map((name) => <option key={name} value={name}>{name}</option>)}</select><select aria-label="Travel year" value={year} onChange={(event) => setYear(Number(event.target.value))}>{yearOptions.map((value) => <option key={value} value={value}>{value}</option>)}</select></span></label>
           <label className="field"><span className="field-label">Flying from</span><span className="field-control"><span className="field-icon">⌖</span><input aria-label="Origin airport or city" placeholder="Airport or city" value={origin} onChange={(event) => { originEditedRef.current = true; setOrigin(event.target.value); }} /></span></label>
           <label className="field budget-field"><span className="field-label">Total budget per person</span><span className="field-control"><span className="field-icon">$</span><input aria-label="Total budget" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value)} /><span className="budget-suffix">USD</span></span></label>
           <button className="find-button" type="submit">Find my places <span>↗</span></button>
