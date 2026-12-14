@@ -17,9 +17,16 @@ type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destin
   weatherAvailable: boolean;
 };
 
+const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export default function Home() {
-  const [month, setMonth] = useState("June 2027");
-  const [submittedMonth, setSubmittedMonth] = useState("June 2027");
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const defaultTravelYear = currentYear + (now.getMonth() >= 6 ? 1 : 0);
+  const [monthName, setMonthName] = useState("June");
+  const [year, setYear] = useState(defaultTravelYear);
+  const month = `${monthName} ${year}`;
+  const [submittedMonth, setSubmittedMonth] = useState(month);
   const [origin, setOrigin] = useState("");
   const originEditedRef = useRef(false);
   const [budget, setBudget] = useState("1500");
@@ -29,6 +36,7 @@ export default function Home() {
   const [seasonLoading, setSeasonLoading] = useState(true);
   const [seasonError, setSeasonError] = useState("");
   const [showCount, setShowCount] = useState(24);
+  const yearOptions = Array.from({ length: 6 }, (_, index) => currentYear + index);
 
   useEffect(() => {
     let current = true;
@@ -83,12 +91,19 @@ export default function Home() {
     const total = place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
     const weatherIsSuitable = !place.heavyRainRisk;
     return matchesRegion && matchesSearch && (total === null || total <= Number(budget || 0)) && weatherIsSuitable;
-  }).sort((a, b) => b.weatherScore - a.weatherScore), [region, query, budget, recommendations]);
+  }).sort((a, b) => {
+    const totalFor = (place: DiscoverPlace) => place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
+    const totalA = totalFor(a);
+    const totalB = totalFor(b);
+    if ((totalA === null) !== (totalB === null)) return totalA === null ? 1 : -1;
+    if (totalA !== null && totalB !== null && totalA !== totalB) return totalA - totalB;
+    return b.weatherScore - a.weatherScore;
+  }), [region, query, budget, recommendations]);
   const shownDestinations = visibleDestinations.slice(0, showCount);
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
   function destinationGuideUrl(place: DiscoverPlace) {
-    const params = new URLSearchParams({ month, from: origin });
+    const params = new URLSearchParams({ month: submittedMonth, from: origin });
     return `/countries/${place.countryCode.toLowerCase()}?${params.toString()}`;
   }
 
@@ -114,12 +129,12 @@ export default function Home() {
 
       <section className="discover-section" id="discover">
         <div className="section-heading">
-          <div><div className="eyebrow dark"><span className="eyebrow-line" /> YOUR MONTH, OPENED UP</div><h2>Where feels right<br />for <em>{month.split(" ")[0]}?</em></h2></div>
+          <div><div className="eyebrow dark"><span className="eyebrow-line" /> YOUR MONTH, OPENED UP</div><h2>Where feels right<br />for <em>{submittedMonth.split(" ")[0]}?</em></h2></div>
           <p className="section-intro">Good timing changes everything. Start with a month and we’ll surface the places worth putting on your list.</p>
         </div>
 
         <form className="search-panel" onSubmit={(event) => { event.preventDefault(); setSubmittedMonth(month); }}>
-          <label className="field"><span className="field-label">I want to travel in</span><span className="field-control"><span className="field-icon">▦</span><input aria-label="Travel month" value={month} onChange={(event) => setMonth(event.target.value)} /></span></label>
+          <label className="field"><span className="field-label">I want to travel in</span><span className="field-control month-year-controls"><span className="field-icon">▦</span><select aria-label="Travel month" value={monthName} onChange={(event) => setMonthName(event.target.value)}>{monthNames.map((name) => <option key={name} value={name}>{name}</option>)}</select><select aria-label="Travel year" value={year} onChange={(event) => setYear(Number(event.target.value))}>{yearOptions.map((value) => <option key={value} value={value}>{value}</option>)}</select></span></label>
           <label className="field"><span className="field-label">Flying from</span><span className="field-control"><span className="field-icon">⌖</span><input aria-label="Origin airport or city" placeholder="Airport or city" value={origin} onChange={(event) => { originEditedRef.current = true; setOrigin(event.target.value); }} /></span></label>
           <label className="field budget-field"><span className="field-label">Total budget per person</span><span className="field-control"><span className="field-icon">$</span><input aria-label="Total budget" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value)} /><span className="budget-suffix">USD</span></span></label>
           <button className="find-button" type="submit">Find my places <span>↗</span></button>
@@ -127,13 +142,14 @@ export default function Home() {
         </form>
 
         <div className="results-bar">
-          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : "ranked by rainfall signal"}</span></div>
+          <div aria-live="polite"><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></div>
           <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
-            <div className="card-photo">\n              <DestinationPhoto city={place.representativeCity} country={place.country} latitude={place.latitude} longitude={place.longitude} fallbackImage={place.image} />
+            <div className="card-photo">
+              <DestinationPhoto city={place.representativeCity} country={place.country} latitude={place.latitude} longitude={place.longitude} fallbackImage={place.image} />
               <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
               <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">{place.weatherAvailable ? `✳ ${place.weatherScore}% rain fit` : "Weather check pending"}</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
             </div>

@@ -9,7 +9,7 @@ type WeatherResponse = {
   };
 };
 
-type Holiday = { date: string; name: string; nationalHoliday?: boolean };
+type Holiday = { date: string; name: string; global?: boolean; counties?: string[] | null };
 
 const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -28,24 +28,28 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Choose a valid destination and holiday year." }, { status: 400 });
   }
 
-  const weatherUrl = new URL(process.env.OPEN_METEO_API_KEY
-    ? "https://customer-archive-api.open-meteo.com/v1/archive"
-    : "https://archive-api.open-meteo.com/v1/archive");
-  weatherUrl.search = new URLSearchParams({
+  const weatherParams = new URLSearchParams({
     latitude: String(latitude),
     longitude: String(longitude),
     start_date: "2016-01-01",
     end_date: "2025-12-31",
     daily: "temperature_2m_max,temperature_2m_min,precipitation_sum",
     timezone: "auto",
-    ...(process.env.OPEN_METEO_API_KEY ? { apikey: process.env.OPEN_METEO_API_KEY } : {}),
-  }).toString();
+  });
 
   try {
-    const [weatherResponse, holidayResponse] = await Promise.all([
-      fetch(weatherUrl, { next: { revalidate: 86400 } }),
-      fetch(`https://nagerholidays.com/api/v4/Holidays/${countryCode}/${holidayYear}`, { next: { revalidate: 86400 } }).catch(() => null),
-    ]);
+    const holidayRequest = fetch(`https://date.nager.at/api/v3/PublicHolidays/${holidayYear}/${countryCode}`, { next: { revalidate: 86400 } }).catch(() => null);
+    const weatherApiKey = process.env.OPEN_METEO_API_KEY;
+    const primaryWeatherParams = new URLSearchParams(weatherParams);
+    if (weatherApiKey) primaryWeatherParams.set("apikey", weatherApiKey);
+    let weatherResponse = await fetch(
+      `${weatherApiKey ? "https://customer-archive-api.open-meteo.com" : "https://archive-api.open-meteo.com"}/v1/archive?${primaryWeatherParams}`,
+      { next: { revalidate: 86400 } },
+    );
+    if (!weatherResponse.ok && weatherApiKey) {
+      weatherResponse = await fetch(`https://archive-api.open-meteo.com/v1/archive?${weatherParams}`, { next: { revalidate: 86400 } });
+    }
+    const holidayResponse = await holidayRequest;
     if (!weatherResponse.ok) throw new Error(`Open-Meteo returned ${weatherResponse.status}`);
 
     const weather = await weatherResponse.json() as WeatherResponse;
@@ -83,7 +87,7 @@ export async function GET(request: NextRequest) {
       const rainPenalty = Math.min(75, wetDayPercent * 0.75 + Math.max(0, rainfallRatio - 1) * 18);
       const score = Math.max(0, Math.round(temperatureScore * 0.6 + (100 - rainPenalty) * 0.4 - (heavyRainRisk ? 12 : 0)));
       const monthHolidays = holidays
-        .filter((holiday) => holiday.date.startsWith(`${holidayYear}-${String(monthNumber).padStart(2, "0")}-`) && (holiday.nationalHoliday ?? true))
+        .filter((holiday) => holiday.date.startsWith(`${holidayYear}-${String(monthNumber).padStart(2, "0")}-`) && (holiday.global ?? !holiday.counties?.length))
         .map(({ date, name: holidayName }) => ({ date, name: holidayName }));
       const rainLabel = heavyRainRisk ? "High-rainfall season risk" : wetDayPercent >= 25 ? "Rainy days are common" : "Mostly dry days";
       const heatLabel = averageHighC >= 32 ? "Very hot afternoons" : averageHighC >= 27 ? "Hot afternoons" : averageHighC < 16 ? "Cool days" : "Generally comfortable days";
@@ -114,7 +118,8 @@ export async function GET(request: NextRequest) {
       holidayDataAvailable: Boolean(holidayResponse?.ok),
       sources: ["Open-Meteo Historical Weather API", "Nager.Date public holiday API v4"],
     });
-  } catch {
+  } catch (error) {
+    console.error("Seasonality lookup failed", { name, countryCode, error });
     return NextResponse.json({ error: "Season data is temporarily unavailable." }, { status: 502 });
   }
 }
