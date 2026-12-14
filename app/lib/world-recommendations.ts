@@ -53,6 +53,7 @@ export type WorldRecommendation = {
   heavyRainRisk: boolean;
   weatherScore: number;
   rainSummary: string;
+  weatherAvailable: boolean;
 };
 
 const IMAGE_BY_REGION: Record<string, string> = {
@@ -160,12 +161,22 @@ export async function getWorldRecommendations(year: number, month: number): Prom
     ...(process.env.OPEN_METEO_API_KEY ? { apikey: process.env.OPEN_METEO_API_KEY } : {}),
   }).toString();
   const weatherResponse = await fetch(weatherUrl, { next: { revalidate: 2592000 } });
-  if (!weatherResponse.ok) throw new Error(`Open-Meteo returned ${weatherResponse.status}`);
-  const rawWeather = await weatherResponse.json() as WeatherPoint | WeatherPoint[];
+  const weatherAvailable = weatherResponse.ok;
+  const rawWeather = weatherAvailable ? await weatherResponse.json() as WeatherPoint | WeatherPoint[] : [];
   const weatherPoints = Array.isArray(rawWeather) ? rawWeather : [rawWeather];
 
   const recommendations = places.map((place, index) => {
-    const metrics = monthlyMetrics(weatherPoints[index] ?? {}, month);
+    const metrics = weatherAvailable
+      ? monthlyMetrics(weatherPoints[index] ?? {}, month)
+      : {
+          averageHighC: 0,
+          averageLowC: 0,
+          averageRainMm: 0,
+          wetDayPercent: 0,
+          heavyRainRisk: false,
+          weatherScore: 0,
+          rainSummary: "Rainfall data temporarily unavailable",
+        };
     const matchedSeed = destinations.find((seed) => seed.slug === place.slug);
     return {
       ...place,
@@ -174,13 +185,14 @@ export async function getWorldRecommendations(year: number, month: number): Prom
       rain: metrics.rainSummary,
       ...metrics,
       score: metrics.weatherScore,
+      weatherAvailable,
     } as WorldRecommendation;
   });
 
   // Retain curated non-capital destinations such as Kyoto in addition to every country's capital.
   const seedSlugs = new Set(recommendations.map((place) => place.slug));
   const customSeeds = destinations.filter((place) => !seedSlugs.has(place.slug));
-  if (customSeeds.length) {
+  if (customSeeds.length && weatherAvailable) {
     const { getSeasonalRecommendations } = await import("./seasonal-data");
     const seedSeasons = await getSeasonalRecommendations(year, month);
     for (const place of customSeeds) {
@@ -197,9 +209,24 @@ export async function getWorldRecommendations(year: number, month: number): Prom
         heavyRainRisk: season.heavyRainRisk,
         weatherScore: season.weatherScore,
         rainSummary: season.rainSummary,
+        weatherAvailable,
+      });
+    }
+  } else if (customSeeds.length) {
+    for (const place of customSeeds) {
+      recommendations.push({
+        ...place,
+        averageHighC: 0,
+        averageLowC: 0,
+        averageRainMm: 0,
+        wetDayPercent: 0,
+        heavyRainRisk: false,
+        weatherScore: 0,
+        rainSummary: "Rainfall data temporarily unavailable",
+        weatherAvailable: false,
       });
     }
   }
-  return recommendations.sort((a, b) => b.weatherScore - a.weatherScore);
+  return recommendations.sort((a, b) => b.weatherScore - a.weatherScore || a.name.localeCompare(b.name));
 }
 
