@@ -48,6 +48,7 @@ export default function BestTimePage() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const flightMonth = seasonality?.bestMonths[0] ?? "June";
 
   useEffect(() => {
     if (query.trim().length < 2 || selectedPlace) {
@@ -178,8 +179,8 @@ export default function BestTimePage() {
 
         {error ? <p className="season-error" role="alert">{error}</p> : null}
         {selectedPlace ? <section className="season-flight-card" aria-label="Compare flights">
-          <div><span className="fact-label">FLIGHTS TO {selectedPlace.country.toUpperCase()}</span><h2>{selectedPlace.name}</h2><p>Compare fares from {origin || "your preferred airport"} for {year}.</p></div>
-          <a className="find-button season-flight-link" href={googleFlightsUrl(origin, `${selectedPlace.name}, ${selectedPlace.country}`, year)} target="_blank" rel="noopener noreferrer">Open Google Flights <span>↗</span></a>
+          <div><span className="fact-label">FLIGHTS TO {selectedPlace.country.toUpperCase()}</span><h2>{selectedPlace.name}</h2><p>Compare fares from {origin || "your preferred airport"} in {flightMonth} {year}.</p></div>
+          <a className="find-button season-flight-link" href={googleFlightsUrl(origin, `${selectedPlace.name}, ${selectedPlace.country}`, `${flightMonth} ${year}`)} target="_blank" rel="noopener noreferrer">Open Google Flights <span>↗</span></a>
         </section> : null}
         {seasonality ? <section className="year-results" aria-live="polite">
           <div className="year-results-heading">
