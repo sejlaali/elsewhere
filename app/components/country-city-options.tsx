@@ -12,9 +12,9 @@ type CityOption = {
   kind: "city" | "country";
 };
 
-type Props = { cities: string[]; featuredCities: string[]; country: string; countryCode: string; month: string };
+type Props = { cities: string[]; featuredCities: string[]; country: string; countryCode: string; month: string; origin: string };
 
-export default function CountryCityOptions({ cities, featuredCities, country, countryCode, month }: Props) {
+export default function CountryCityOptions({ cities, featuredCities, country, countryCode, month, origin }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [showCount, setShowCount] = useState(24);
@@ -55,6 +55,7 @@ export default function CountryCityOptions({ cities, featuredCities, country, co
         latitude: String(place.latitude),
         longitude: String(place.longitude),
         month,
+        from: origin,
       });
       router.push(`/best-time?${params.toString()}`);
     } catch (reason) {
