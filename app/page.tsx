@@ -83,7 +83,14 @@ export default function Home() {
     const total = place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
     const weatherIsSuitable = !place.heavyRainRisk;
     return matchesRegion && matchesSearch && (total === null || total <= Number(budget || 0)) && weatherIsSuitable;
-  }).sort((a, b) => b.weatherScore - a.weatherScore), [region, query, budget, recommendations]);
+  }).sort((a, b) => {
+    const totalFor = (place: DiscoverPlace) => place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
+    const totalA = totalFor(a);
+    const totalB = totalFor(b);
+    if ((totalA === null) !== (totalB === null)) return totalA === null ? 1 : -1;
+    if (totalA !== null && totalB !== null && totalA !== totalB) return totalA - totalB;
+    return b.weatherScore - a.weatherScore;
+  }), [region, query, budget, recommendations]);
   const shownDestinations = visibleDestinations.slice(0, showCount);
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
@@ -127,13 +134,14 @@ export default function Home() {
         </form>
 
         <div className="results-bar">
-          <div><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : "ranked by rainfall signal"}</span></div>
+          <div aria-live="polite"><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></div>
           <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
-            <div className="card-photo">\n              <DestinationPhoto city={place.representativeCity} country={place.country} latitude={place.latitude} longitude={place.longitude} fallbackImage={place.image} />
+            <div className="card-photo">
+              <DestinationPhoto city={place.representativeCity} country={place.country} latitude={place.latitude} longitude={place.longitude} fallbackImage={place.image} />
               <Link className="photo-link" href={destinationGuideUrl(place)} aria-label={`See travel guide for ${place.name}, ${place.country}`} />
               <span className="card-index">{String(index + 1).padStart(2, "0")}</span><span className="match-pill">{place.weatherAvailable ? `✳ ${place.weatherScore}% rain fit` : "Weather check pending"}</span><button className="save-button" aria-label={`Save ${place.name}`}>♡</button>
             </div>
