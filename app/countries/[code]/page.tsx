@@ -53,7 +53,7 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
   }
   const capital = country.capital?.[0] ?? countryName;
   const curatedCities = destinations.filter((place) => place.countryCode === countryCode).map((place) => place.name);
-  const cityOptions = [...new Set([capital, ...curatedCities, ...cities].map((city) => city.trim()))].sort((a, b) => {
+  const cityOptions = [...new Set([...curatedCities, ...cities].map((city) => city.trim()))].sort((a, b) => {
     const aCurated = curatedCities.some((city) => city.toLocaleLowerCase() === a.toLocaleLowerCase());
     const bCurated = curatedCities.some((city) => city.toLocaleLowerCase() === b.toLocaleLowerCase());
     return Number(bCurated) - Number(aCurated) || a.localeCompare(b);
@@ -78,7 +78,7 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
           <div className="eyebrow"><span className="eyebrow-line" /> YOUR {month.toUpperCase()} COUNTRY GUIDE</div>
           <h1>{country.flag ?? "🌍"} {countryName}</h1>
           <p>Start with the country’s seasonal picture, then choose the city you want to explore. Weather can vary from region to region.</p>
-          <div className="country-guide-meta">{country.region ?? "Worldwide"} <span>·</span> {cityOptions.length} city options</div>
+          <div className="country-guide-meta">{country.region ?? "Worldwide"} <span>·</span> City and seasonal guide</div>
         </div>
       </section>
 
@@ -87,7 +87,7 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
           <span className="best-month-icon">☂</span>
           <div><small>COUNTRY WEATHER SNAPSHOT · {month.toUpperCase()}</small><b>{climate?.weatherAvailable ? `${climate.averageRainMm} mm rain · ${climate.wetDayPercent}% wet days` : "Rainfall data temporarily unavailable"}</b><p>Climate represented by {climateCity}; use a city below for its own month-by-month guide.</p></div>
         </div>
-        <CountryCityOptions cities={cityOptions} country={countryName} countryCode={countryCode} month={month} />
+        <CountryCityOptions cities={cityOptions} featuredCities={[...new Set([capital, ...curatedCities])]} country={countryName} countryCode={countryCode} month={month} />
         <p className="season-source-note">Country weather is based on rainfall at the capital or representative location for the selected month. City guides use historical local climate records. Country and city directory: CountriesNow API.</p>
       </section>
       <footer><Link className="brand" href="/"><span className="brand-mark">e</span><span>elsewhere</span></Link><span>Go where the month takes you.</span><Link href="/#discover">Browse countries ↗</Link></footer>
