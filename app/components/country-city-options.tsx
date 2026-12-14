@@ -12,15 +12,21 @@ type CityOption = {
   kind: "city" | "country";
 };
 
-type Props = { cities: string[]; country: string; countryCode: string; month: string };
+type Props = { cities: string[]; featuredCities: string[]; country: string; countryCode: string; month: string };
 
-export default function CountryCityOptions({ cities, country, countryCode, month }: Props) {
+export default function CountryCityOptions({ cities, featuredCities, country, countryCode, month }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [showCount, setShowCount] = useState(24);
   const [loadingCity, setLoadingCity] = useState("");
   const [error, setError] = useState("");
-  const filtered = useMemo(() => cities.filter((city) => city.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [cities, query]);
+  const filtered = useMemo(() => {
+    if (query.trim().length < 2) return featuredCities;
+    const normalize = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+(shi|ku)$/i, "").replace(/[^a-z0-9]/g, "");
+    const needle = normalize(query);
+    const matches = cities.filter((city) => normalize(city).includes(needle));
+    return [...new Map(matches.map((city) => [normalize(city), city])).values()];
+  }, [cities, featuredCities, query]);
 
   async function openCity(city: string) {
     setLoadingCity(city);
