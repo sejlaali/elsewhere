@@ -36,6 +36,7 @@ export default function Home() {
   const [seasonLoading, setSeasonLoading] = useState(true);
   const [seasonError, setSeasonError] = useState("");
   const [showCount, setShowCount] = useState(24);
+  const [sortBy, setSortBy] = useState("recommended");
   const yearOptions = Array.from({ length: 6 }, (_, index) => currentYear + index);
 
   useEffect(() => {
@@ -83,7 +84,7 @@ export default function Home() {
     return () => { current = false; };
   }, [submittedMonth]);
 
-  useEffect(() => { setShowCount(24); }, [region, query, budget]);
+  useEffect(() => { setShowCount(24); }, [region, query, budget, sortBy]);
 
   const visibleDestinations = useMemo(() => recommendations.filter((place) => {
     const matchesRegion = region === "Anywhere" || place.region === region;
@@ -95,10 +96,16 @@ export default function Home() {
     const totalFor = (place: DiscoverPlace) => place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
     const totalA = totalFor(a);
     const totalB = totalFor(b);
+    if (sortBy === "country") return a.country.localeCompare(b.country);
+    if (sortBy === "weather") return b.weatherScore - a.weatherScore || a.country.localeCompare(b.country);
+    if (sortBy === "budget") {
+      if ((totalA === null) !== (totalB === null)) return totalA === null ? 1 : -1;
+      if (totalA !== null && totalB !== null && totalA !== totalB) return totalA - totalB;
+      return b.weatherScore - a.weatherScore;
+    }
     if ((totalA === null) !== (totalB === null)) return totalA === null ? 1 : -1;
-    if (totalA !== null && totalB !== null && totalA !== totalB) return totalA - totalB;
-    return b.weatherScore - a.weatherScore;
-  }), [region, query, budget, recommendations]);
+    return b.weatherScore - a.weatherScore || (totalA ?? Number.MAX_SAFE_INTEGER) - (totalB ?? Number.MAX_SAFE_INTEGER);
+  }), [region, query, budget, recommendations, sortBy]);
   const shownDestinations = visibleDestinations.slice(0, showCount);
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
@@ -143,7 +150,7 @@ export default function Home() {
 
         <div className="results-bar">
           <div aria-live="polite"><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></div>
-          <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+          <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="weather">Best weather</option><option value="budget">Lowest estimated cost</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
