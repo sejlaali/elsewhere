@@ -26,9 +26,24 @@ type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destin
   heavyRainRisk: boolean;
   weatherScore: number;
   weatherAvailable: boolean;
+  advisoryLevel?: 1 | 2 | 3 | 4;
+  advisoryUrl?: string;
+  annualVisitors?: number;
 };
 
 const STAY_NIGHTS = 7;
+const TOP_PICKS = 12;
+const PAGE_SIZE = 24;
+// Weather scores bunch near the top, so places within the same 5-point band count as a tie
+// and popularity decides. A "Reconsider travel" advisory drops a place two bands.
+const rankBand = (place: DiscoverPlace) => Math.floor(Math.min(place.weatherScore, 99) / 5) - (place.advisoryLevel === 3 ? 2 : 0);
+const isDoNotTravel = (place: { advisoryLevel?: number }) => place.advisoryLevel === 4;
+function compareVisitors(a: DiscoverPlace, b: DiscoverPlace, direction: "popular" | "offbeat") {
+  // Places without arrival data go last in both directions.
+  if ((a.annualVisitors == null) !== (b.annualVisitors == null)) return a.annualVisitors == null ? 1 : -1;
+  if (a.annualVisitors == null || b.annualVisitors == null) return 0;
+  return direction === "popular" ? b.annualVisitors - a.annualVisitors : a.annualVisitors - b.annualVisitors;
+}
 // Flights are only known for a few sample routes, so the budget compares stays alone.
 const stayTotal = (place: { stay?: number }) => place.stay != null ? place.stay * STAY_NIGHTS : null;
 
@@ -50,7 +65,7 @@ export default function Home() {
   const [recommendations, setRecommendations] = useState<DiscoverPlace[]>([]);
   const [seasonLoading, setSeasonLoading] = useState(true);
   const [seasonError, setSeasonError] = useState("");
-  const [showCount, setShowCount] = useState(24);
+  const [showCount, setShowCount] = useState(TOP_PICKS);
   const [sortBy, setSortBy] = useState("recommended");
   const [view, setView] = useState<ResultsView>("list");
   const router = useRouter();
@@ -114,18 +129,18 @@ export default function Home() {
     return () => { current = false; };
   }, [submittedMonth]);
 
-  useEffect(() => { setShowCount(24); }, [region, query, budget, sortBy]);
+  useEffect(() => { setShowCount(TOP_PICKS); }, [region, query, budget, sortBy, submittedMonth]);
 
   const visibleDestinations = useMemo(() => {
     // When the budget rules out priced places, list the ones we can't price after the ones we can.
     const budgetLimit = Number(budget || 0);
-    const budgetIsBinding = recommendations.some((place) => (stayTotal(place) ?? 0) > budgetLimit);
+    const budgetIsBinding = recommendations.some((place) => !isDoNotTravel(place) && (stayTotal(place) ?? 0) > budgetLimit);
     return recommendations.filter((place) => {
     const matchesRegion = region === "Anywhere" || place.region === region;
     const matchesSearch = `${place.name} ${place.country} ${place.representativeCity}`.toLowerCase().includes(query.trim().toLowerCase());
     const total = stayTotal(place);
     const weatherIsSuitable = !place.heavyRainRisk;
-    return matchesRegion && matchesSearch && (total === null || total <= Number(budget || 0)) && weatherIsSuitable;
+    return matchesRegion && matchesSearch && (total === null || total <= Number(budget || 0)) && weatherIsSuitable && !isDoNotTravel(place);
   }).sort((a, b) => {
     const totalA = stayTotal(a);
     const totalB = stayTotal(b);
@@ -137,12 +152,22 @@ export default function Home() {
       if (totalA !== null && totalB !== null && totalA !== totalB) return totalA - totalB;
       return b.weatherScore - a.weatherScore;
     }
-    return b.weatherScore - a.weatherScore || (totalA ?? Number.MAX_SAFE_INTEGER) - (totalB ?? Number.MAX_SAFE_INTEGER);
+    return rankBand(b) - rankBand(a)
+      || compareVisitors(a, b, sortBy === "offbeat" ? "offbeat" : "popular")
+      || b.weatherScore - a.weatherScore
+      || (totalA ?? Number.MAX_SAFE_INTEGER) - (totalB ?? Number.MAX_SAFE_INTEGER);
   });
   }, [region, query, budget, recommendations, sortBy]);
   const shownDestinations = visibleDestinations.slice(0, showCount);
-  const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
-  const hiddenForRain = query.trim() ? recommendations.filter((place) => place.heavyRainRisk && (region === "Anywhere" || place.region === region) && `${place.name} ${place.country} ${place.representativeCity}`.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const filteredForRain = recommendations.filter((place) => place.heavyRainRisk && !isDoNotTravel(place)).length;
+  const hiddenForSafety = recommendations.filter(isDoNotTravel).length;
+  const advisoriesAvailable = recommendations.some((place) => place.advisoryLevel != null);
+  const searchHits = (place: DiscoverPlace) => Boolean(query.trim()) && (region === "Anywhere" || place.region === region) && `${place.name} ${place.country} ${place.representativeCity}`.toLowerCase().includes(query.trim().toLowerCase());
+  const hiddenForRain = recommendations.filter((place) => place.heavyRainRisk && !isDoNotTravel(place) && searchHits(place));
+  const searchHiddenForSafety = recommendations.filter((place) => isDoNotTravel(place) && searchHits(place));
+  const monthLabel = submittedMonth.split(" ")[0];
+  const ranksByPicks = sortBy === "recommended" || sortBy === "offbeat";
+  const showingTopPicks = ranksByPicks && view === "list" && showCount <= TOP_PICKS && visibleDestinations.length > TOP_PICKS;
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
   function changeView(next: ResultsView) {
     setView(next);
@@ -157,7 +182,7 @@ export default function Home() {
     return `/countries/${place.countryCode.toLowerCase()}?${params.toString()}`;
   }
 
-  const emptyState = <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>{hiddenForRain.length ? `${hiddenForRain.slice(0, 3).map((place) => place.country).join(", ")} ${hiddenForRain.length === 1 ? "is" : "are"} hidden in ${submittedMonth.split(" ")[0]} because of a high-rainfall risk. Try another month.` : "Try a higher budget or choose another region."}</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>;
+  const emptyState = <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>{searchHiddenForSafety.length ? `${searchHiddenForSafety.slice(0, 3).map((place) => place.country).join(", ")} ${searchHiddenForSafety.length === 1 ? "is" : "are"} hidden because the US State Department advises against all travel there (Level 4: Do not travel).` : hiddenForRain.length ? `${hiddenForRain.slice(0, 3).map((place) => place.country).join(", ")} ${hiddenForRain.length === 1 ? "is" : "are"} hidden in ${monthLabel} because of a high-rainfall risk. Try another month.` : "Try a higher budget or choose another region."}</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>;
   const mapPlaces: MapPlace[] = visibleDestinations.map((place) => ({
     slug: place.slug,
     country: place.country,
@@ -169,6 +194,7 @@ export default function Home() {
     wetDayPercent: place.wetDayPercent,
     weatherAvailable: place.weatherAvailable,
     stay: place.stay,
+    advisoryLevel: place.advisoryLevel,
     guideUrl: destinationGuideUrl(place),
   }));
   const showMap = view === "map";
@@ -212,12 +238,14 @@ export default function Home() {
         </form>
 
         <div className="results-bar">
-          <div aria-live="polite"><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></div>
-          <div className="filters"><div className="view-toggle" role="group" aria-label="Results view">{(["list", "map"] as const).map((option) => <button key={option} type="button" aria-pressed={view === option} className={view === option ? "selected" : ""} onClick={() => changeView(option)}>{option === "list" ? "List" : "Map"}</button>)}</div><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="weather">Best weather</option><option value="budget">Lowest estimated stay</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+          <div aria-live="polite">{showingTopPicks && !seasonLoading && !seasonError
+            ? <><span className="result-count">{TOP_PICKS}</span><span className="result-label"> {sortBy === "offbeat" ? "off-the-beaten-path picks" : "top picks"} for {monthLabel}</span><span className="sample-note"> · from {visibleDestinations.length} matches within ${Number(budget || 0).toLocaleString()}</span></>
+            : <><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> {visibleDestinations.length === 1 ? "country" : "countries"} to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></>}</div>
+          <div className="filters"><div className="view-toggle" role="group" aria-label="Results view">{(["list", "map"] as const).map((option) => <button key={option} type="button" aria-pressed={view === option} className={view === option ? "selected" : ""} onClick={() => changeView(option)}>{option === "list" ? "List" : "Map"}</button>)}</div><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="offbeat">Off the beaten path</option><option value="weather">Best weather</option><option value="budget">Lowest estimated stay</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : showMap ? <>
-          <DiscoverMap places={mapPlaces} monthLabel={submittedMonth.split(" ")[0]} onOpenGuide={(url) => router.push(url)} />
+          <DiscoverMap places={mapPlaces} monthLabel={monthLabel} topCount={TOP_PICKS} onOpenGuide={(url) => router.push(url)} />
           {visibleDestinations.length === 0 ? <div className="cards-grid">{emptyState}</div> : null}
         </> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
@@ -227,6 +255,7 @@ export default function Home() {
               <span className="card-index">{String(index + 1).padStart(2, "0")}</span>
             </div>
             <div className="card-content"><Link className="destination-title destination-title-link" href={destinationGuideUrl(place)}><div><h3>{place.country} <span>{place.flag}</span></h3><p>{place.region} <span>·</span> Country guide</p></div><span className="arrow-circle">↗</span></Link>
+              {place.advisoryLevel === 3 && place.advisoryUrl ? <a className="advisory-badge" href={place.advisoryUrl} target="_blank" rel="noopener noreferrer" title="US State Department travel advisory, Level 3">⚠ Reconsider travel · US advisory <span aria-hidden="true">↗</span></a> : null}
               <p className="card-note">{place.note}</p>
               <div className="weather-row"><span className="weather-icon">☂</span>{place.weatherAvailable ? <>{place.averageHighC != null ? <><b>{place.averageHighC}°C highs</b><span className="weather-divider" /></> : null}<b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days</span></> : <span>Rainfall data temporarily unavailable</span>}</div>
               <div className="cost-row">
@@ -239,8 +268,8 @@ export default function Home() {
           </article>)}
           {visibleDestinations.length === 0 ? emptyState : null}
         </div>}
-        {!seasonLoading && !showMap && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
-        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and weather patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Weather ranking uses the prior available year's daytime highs and rainfall at each capital or representative location, favoring highs of 20–30°C and fewer wet days. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Stay prices are rough estimates of a mid-range night, scaled from the World Bank’s household price level index — not hotel quotes. Flight prices are examples where shown; compare fares for live prices."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
+        {!seasonLoading && !showMap && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count <= TOP_PICKS ? PAGE_SIZE + TOP_PICKS : count + PAGE_SIZE)}>{showingTopPicks ? `See all ${visibleDestinations.length} matches` : "Show more places"}</button> : null}
+        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and weather patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Weather ranking uses the prior available year's daytime highs and rainfall at each capital or representative location, favoring highs of 20–30°C and fewer wet days. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Recommended favors well-visited places (World Bank international arrivals, 2015–2019) when the weather is similar; Off the beaten path favors less-visited ones. Places with a US State Department “Reconsider travel” advisory rank lower, and “Do not travel” countries are hidden. Travel advice varies by nationality, so check your own government’s guidance too. Stay prices are rough estimates of a mid-range night, scaled from the World Bank’s household price level index — not hotel quotes. Flight prices are examples where shown; compare fares for live prices."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}{!seasonLoading && !seasonError && hiddenForSafety > 0 ? ` ${hiddenForSafety} ${hiddenForSafety === 1 ? "country has" : "countries have"} a “Do not travel” advisory and ${hiddenForSafety === 1 ? "is" : "are"} hidden.` : ""}{!seasonLoading && !seasonError && recommendations.length > 0 && !advisoriesAvailable ? " Travel advisories couldn’t be loaded right now, so no places are hidden for safety. Check official travel advice before booking." : ""}</p>
       </section>
 
       <section className="season-guide-promo" id="season-guide">

@@ -6,10 +6,12 @@ import DestinationPhoto from "../../components/destination-photo";
 import { destinations } from "../../data/destinations";
 import { getWorldRecommendations } from "../../lib/world-recommendations";
 import { parseTravelMonth } from "../../lib/travel-month";
+import { ADVISORY_SOURCE_URL, getTravelAdvisories, type TravelAdvisory } from "../../lib/travel-signals";
 
 type CountryRecord = {
   name?: { common?: string };
   cca2?: string;
+  cca3?: string;
   region?: string;
   capital?: string[];
   latlng?: number[];
@@ -45,7 +47,7 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
 
   const month = query.month || "June 2027";
   const parsedMonth = parseTravelMonth(month);
-  const [citiesResponse, recommendations] = await Promise.all([
+  const [citiesResponse, recommendations, advisories] = await Promise.all([
     fetch("https://countriesnow.space/api/v0.1/countries/cities", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -53,7 +55,9 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
       next: { revalidate: 604800 },
     }).catch(() => null),
     parsedMonth ? getWorldRecommendations(parsedMonth.year, parsedMonth.month).catch(() => []) : Promise.resolve([]),
+    getTravelAdvisories().catch(() => new Map<string, TravelAdvisory>()),
   ]);
+  const advisory = country.cca3 ? advisories.get(country.cca3.toUpperCase()) : undefined;
 
   let cities: string[] = [];
   if (citiesResponse?.ok) {
@@ -93,6 +97,13 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
       </section>
 
       <section className="country-guide-content">
+        {advisory && advisory.level >= 3 ? <div className={`guide-advisory is-level-${advisory.level}`} role="note">
+          <b>{advisory.level === 4 ? "US travel advisory: Level 4 — Do not travel" : "US travel advisory: Level 3 — Reconsider travel"}</b>
+          {advisory.level === 4
+            ? "The US State Department advises against all travel here, so it’s left out of Discover recommendations."
+            : "The US State Department advises travelers to reconsider trips here, so it ranks lower in Discover."}{" "}
+          Advice differs by nationality and region. <a href={advisory.url} target="_blank" rel="noopener noreferrer">Read the full advisory ↗</a> or check your own government’s guidance (<a href={ADVISORY_SOURCE_URL} target="_blank" rel="noopener noreferrer">all US advisories</a>).
+        </div> : null}
         <div className="country-climate-callout">
           <span className="best-month-icon">☂</span>
           <div><small>COUNTRY WEATHER SNAPSHOT · {month.toUpperCase()}</small><b>{climate?.weatherAvailable ? `${climate.averageHighC != null ? `${climate.averageHighC}°C highs · ` : ""}${climate.averageRainMm} mm rain · ${climate.wetDayPercent}% wet days` : "Weather data temporarily unavailable"}</b><p>Climate represented by {climateCity}; use a city below for its own month-by-month guide.</p></div>

@@ -16,12 +16,15 @@ export type MapPlace = {
   wetDayPercent: number;
   weatherAvailable: boolean;
   stay?: number;
+  advisoryLevel?: number;
   guideUrl: string;
 };
 
 type Props = {
   places: MapPlace[];
   monthLabel: string;
+  /** How many of the first places are highlighted as top picks. */
+  topCount?: number;
   onOpenGuide: (url: string) => void;
 };
 
@@ -55,6 +58,12 @@ function popupContent(place: MapPlace, monthLabel: string, onOpenGuide: (url: st
     : "Weather data unavailable";
   root.append(weather);
 
+  if (place.advisoryLevel === 3) {
+    const advisory = document.createElement("p");
+    advisory.className = "map-popup-advisory";
+    advisory.textContent = "⚠ US advisory: Reconsider travel";
+    root.append(advisory);
+  }
   const stay = document.createElement("p");
   stay.textContent = place.stay != null ? `Est. stay ~$${place.stay} / night` : "Stay prices: check rates";
   root.append(stay);
@@ -71,7 +80,7 @@ function popupContent(place: MapPlace, monthLabel: string, onOpenGuide: (url: st
   return root;
 }
 
-export default function DiscoverMap({ places, monthLabel, onOpenGuide }: Props) {
+export default function DiscoverMap({ places, monthLabel, topCount = 12, onOpenGuide }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [ready, setReady] = useState(false);
@@ -122,8 +131,8 @@ export default function DiscoverMap({ places, monthLabel, onOpenGuide }: Props) 
           type: "circle",
           source: SOURCE_ID,
           paint: {
-            "circle-color": ["case", ["<=", ["get", "rank"], 10], "#c66b45", "#315d4b"],
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, ["case", ["<=", ["get", "rank"], 10], 6, 4.5], 5, ["case", ["<=", ["get", "rank"], 10], 10, 8]],
+            "circle-color": ["case", ["<=", ["get", "rank"], topCount], "#c66b45", "#315d4b"],
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, ["case", ["<=", ["get", "rank"], topCount], 6, 4.5], 5, ["case", ["<=", ["get", "rank"], topCount], 10, 8]],
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": ["case", ["boolean", ["feature-state", "hover"], false], 2.5, 1.5],
             "circle-opacity": 0.92,
@@ -175,7 +184,7 @@ export default function DiscoverMap({ places, monthLabel, onOpenGuide }: Props) 
   return (
     <div className="discover-map-wrap">
       <div ref={container} className="discover-map" role="region" aria-label={`Map of ${places.length} recommended countries for ${monthLabel}`} />
-      <div className="discover-map-legend" aria-hidden="true"><span><i className="is-top" /> Top 10 picks</span><span><i /> Other matches</span></div>
+      <div className="discover-map-legend" aria-hidden="true"><span><i className="is-top" /> Top {topCount} picks</span><span><i /> Other matches</span></div>
       {error ? <p className="season-error" role="alert">{error}</p> : null}
     </div>
   );

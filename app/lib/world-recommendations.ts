@@ -1,4 +1,5 @@
 import { destinations, type Destination } from "../data/destinations";
+import { getAnnualVisitors, getTravelAdvisories, type AdvisoryLevel, type TravelAdvisory } from "./travel-signals";
 
 type CountryRecord = {
   name?: { common?: string };
@@ -57,6 +58,11 @@ export type WorldRecommendation = {
   weatherScore: number;
   rainSummary: string;
   weatherAvailable: boolean;
+  /** US State Department level, 1 (normal precautions) to 4 (do not travel). */
+  advisoryLevel?: AdvisoryLevel;
+  advisoryUrl?: string;
+  /** International tourist arrivals in a recent pre-pandemic year. */
+  annualVisitors?: number;
 };
 
 const IMAGE_BY_REGION: Record<string, string> = {
@@ -180,10 +186,12 @@ function monthlyMetrics(point: WeatherPoint, month: number) {
 }
 
 export async function getWorldRecommendations(year: number, month: number): Promise<WorldRecommendation[]> {
-  const [countriesResponse, capitalsResponse, priceLevels] = await Promise.all([
+  const [countriesResponse, capitalsResponse, priceLevels, advisories, visitors] = await Promise.all([
     fetch("https://raw.githubusercontent.com/mledoze/countries/master/countries.json", { next: { revalidate: 604800 } }),
     fetch("https://raw.githubusercontent.com/Stefie/geojson-world/master/capitals.geojson", { next: { revalidate: 604800 } }),
     getPriceLevels().catch(() => new Map<string, number>()),
+    getTravelAdvisories().catch(() => new Map<string, TravelAdvisory>()),
+    getAnnualVisitors().catch(() => new Map<string, number>()),
   ]);
   if (!countriesResponse.ok) throw new Error(`Country directory returned ${countriesResponse.status}`);
   if (!capitalsResponse.ok) throw new Error(`Capital directory returned ${capitalsResponse.status}`);
@@ -236,6 +244,14 @@ export async function getWorldRecommendations(year: number, month: number): Prom
       ...(() => {
         const stay = estimateNightlyStay(place.countryCode3 ? priceLevels.get(place.countryCode3) : undefined);
         return stay ? { stay, stayEstimated: true } : {};
+      })(),
+      ...(() => {
+        const advisory = place.countryCode3 ? advisories.get(place.countryCode3) : undefined;
+        return advisory ? { advisoryLevel: advisory.level, advisoryUrl: advisory.url } : {};
+      })(),
+      ...(() => {
+        const count = place.countryCode3 ? visitors.get(place.countryCode3) : undefined;
+        return count ? { annualVisitors: count } : {};
       })(),
       weather: metrics.averageHighC === null ? "" : `${metrics.averageLowC}–${metrics.averageHighC}°C`,
       rain: metrics.rainSummary,
