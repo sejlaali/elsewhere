@@ -7,6 +7,7 @@ import { parseTravelMonth } from "./lib/travel-month";
 import DestinationPhoto from "./components/destination-photo";
 
 type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destination, "airfare" | "stay">> & {
+  stayEstimated?: boolean;
   representativeCity: string;
   averageHighC: number | null;
   averageLowC: number | null;
@@ -16,6 +17,10 @@ type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destin
   weatherScore: number;
   weatherAvailable: boolean;
 };
+
+const STAY_NIGHTS = 7;
+// Flights are only known for a few sample routes, so the budget compares stays alone.
+const stayTotal = (place: { stay?: number }) => place.stay != null ? place.stay * STAY_NIGHTS : null;
 
 const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -97,16 +102,20 @@ export default function Home() {
 
   useEffect(() => { setShowCount(24); }, [region, query, budget, sortBy]);
 
-  const visibleDestinations = useMemo(() => recommendations.filter((place) => {
+  const visibleDestinations = useMemo(() => {
+    // When the budget rules out priced places, list the ones we can't price after the ones we can.
+    const budgetLimit = Number(budget || 0);
+    const budgetIsBinding = recommendations.some((place) => (stayTotal(place) ?? 0) > budgetLimit);
+    return recommendations.filter((place) => {
     const matchesRegion = region === "Anywhere" || place.region === region;
     const matchesSearch = `${place.name} ${place.country} ${place.representativeCity}`.toLowerCase().includes(query.trim().toLowerCase());
-    const total = place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
+    const total = stayTotal(place);
     const weatherIsSuitable = !place.heavyRainRisk;
     return matchesRegion && matchesSearch && (total === null || total <= Number(budget || 0)) && weatherIsSuitable;
   }).sort((a, b) => {
-    const totalFor = (place: DiscoverPlace) => place.airfare != null && place.stay != null ? place.airfare + place.stay * 7 : null;
-    const totalA = totalFor(a);
-    const totalB = totalFor(b);
+    const totalA = stayTotal(a);
+    const totalB = stayTotal(b);
+    if (budgetIsBinding && sortBy !== "country" && (totalA === null) !== (totalB === null)) return totalA === null ? 1 : -1;
     if (sortBy === "country") return a.country.localeCompare(b.country);
     if (sortBy === "weather") return b.weatherScore - a.weatherScore || a.country.localeCompare(b.country);
     if (sortBy === "budget") {
@@ -114,9 +123,9 @@ export default function Home() {
       if (totalA !== null && totalB !== null && totalA !== totalB) return totalA - totalB;
       return b.weatherScore - a.weatherScore;
     }
-    if ((totalA === null) !== (totalB === null)) return totalA === null ? 1 : -1;
     return b.weatherScore - a.weatherScore || (totalA ?? Number.MAX_SAFE_INTEGER) - (totalB ?? Number.MAX_SAFE_INTEGER);
-  }), [region, query, budget, recommendations, sortBy]);
+  });
+  }, [region, query, budget, recommendations, sortBy]);
   const shownDestinations = visibleDestinations.slice(0, showCount);
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const hiddenForRain = query.trim() ? recommendations.filter((place) => place.heavyRainRisk && (region === "Anywhere" || place.region === region) && `${place.name} ${place.country} ${place.representativeCity}`.toLowerCase().includes(query.trim().toLowerCase())) : [];
@@ -159,14 +168,14 @@ export default function Home() {
         }}>
           <label className="field"><span className="field-label">I want to travel in</span><span className="field-control month-year-controls"><span className="field-icon">▦</span><select aria-label="Travel month" value={monthName} onChange={(event) => setMonthName(event.target.value)}>{monthNames.map((name) => <option key={name} value={name}>{name}</option>)}</select><select aria-label="Travel year" value={year} onChange={(event) => setYear(Number(event.target.value))}>{yearOptions.map((value) => <option key={value} value={value}>{value}</option>)}</select></span></label>
           <label className="field"><span className="field-label">Flying from</span><span className="field-control"><span className="field-icon">⌖</span><input aria-label="Origin airport or city" placeholder="Airport or city" value={origin} onChange={(event) => { originEditedRef.current = true; setOrigin(event.target.value); }} /></span></label>
-          <label className="field budget-field"><span className="field-label">Total budget per person</span><span className="field-control"><span className="field-icon">$</span><input aria-label="Total budget" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value.replace(/[^0-9]/g, ""))} /><span className="budget-suffix">USD</span></span></label>
+          <label className="field budget-field"><span className="field-label">Stay budget · {STAY_NIGHTS} nights</span><span className="field-control"><span className="field-icon">$</span><input aria-label={`Stay budget for ${STAY_NIGHTS} nights`} inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value.replace(/[^0-9]/g, ""))} /><span className="budget-suffix">USD</span></span></label>
           <button className="find-button" type="submit">Find my places <span>↗</span></button>
-          <div className="panel-footnote"><span>✳</span> Weather rankings cover country capitals worldwide. Budget filtering applies where sample flight and stay prices are available.</div>
+          <div className="panel-footnote"><span>✳</span> Weather rankings cover country capitals worldwide. Stay prices are estimates from national price levels; flights aren’t included in the budget.</div>
         </form>
 
         <div className="results-bar">
           <div aria-live="polite"><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></div>
-          <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="weather">Best weather</option><option value="budget">Lowest estimated cost</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+          <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="weather">Best weather</option><option value="budget">Lowest estimated stay</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
         {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
@@ -179,14 +188,18 @@ export default function Home() {
             <div className="card-content"><Link className="destination-title destination-title-link" href={destinationGuideUrl(place)}><div><h3>{place.country} <span>{place.flag}</span></h3><p>{place.region} <span>·</span> Country guide</p></div><span className="arrow-circle">↗</span></Link>
               <p className="card-note">{place.note}</p>
               <div className="weather-row"><span className="weather-icon">☂</span>{place.weatherAvailable ? <>{place.averageHighC != null ? <><b>{place.averageHighC}°C highs</b><span className="weather-divider" /></> : null}<b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days</span></> : <span>Rainfall data temporarily unavailable</span>}</div>
-              <div className="cost-row">{place.airfare != null && place.stay != null ? <><div><span className="cost-label">SAMPLE FLIGHT</span><b>${place.airfare}<small> round trip</small></b></div><div className="cost-separator" /><div><span className="cost-label">SAMPLE STAY / NIGHT</span><b>${place.stay}<small> avg.</small></b></div></> : <><div><span className="cost-label">SAMPLE FLIGHT</span><b>Compare fares</b></div><div className="cost-separator" /><div><span className="cost-label">SAMPLE STAYS</span><b>Check rates</b></div></>}</div>
+              <div className="cost-row">
+                <div><span className="cost-label">{place.airfare != null ? "SAMPLE FLIGHT" : "FLIGHTS"}</span>{place.airfare != null ? <b>${place.airfare}<small> round trip</small></b> : <b>Compare fares</b>}</div>
+                <div className="cost-separator" />
+                <div><span className="cost-label">{place.stay != null ? "EST. STAY / NIGHT" : "STAYS"}</span>{place.stay != null ? <b>~${place.stay}<small> mid-range</small></b> : <b>Check rates</b>}</div>
+              </div>
               <Link className="flight-link" href={destinationGuideUrl(place)}>Explore country &amp; cities <span>↗</span></Link>
             </div>
           </article>)}
           {!seasonLoading && visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>{hiddenForRain.length ? `${hiddenForRain.slice(0, 3).map((place) => place.country).join(", ")} ${hiddenForRain.length === 1 ? "is" : "are"} hidden in ${submittedMonth.split(" ")[0]} because of a high-rainfall risk. Try another month.` : "Try a higher budget or choose another region."}</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
         </div>}
         {!seasonLoading && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
-        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and weather patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Weather ranking uses the prior available year's daytime highs and rainfall at each capital or representative location, favoring highs of 20–30°C and fewer wet days. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Flight and stay prices remain examples where shown; compare fares for other destinations."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
+        <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and weather patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Weather ranking uses the prior available year's daytime highs and rainfall at each capital or representative location, favoring highs of 20–30°C and fewer wet days. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Stay prices are rough estimates of a mid-range night, scaled from the World Bank’s household price level index — not hotel quotes. Flight prices are examples where shown; compare fares for live prices."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
       </section>
 
       <section className="season-guide-promo" id="season-guide">

@@ -3,6 +3,7 @@ import { destinations, type Destination } from "../data/destinations";
 type CountryRecord = {
   name?: { common?: string };
   cca2?: string;
+  cca3?: string;
   region?: string;
   capital?: string[];
   latlng?: number[];
@@ -39,6 +40,7 @@ export type WorldRecommendation = {
   rain: string;
   airfare?: number;
   stay?: number;
+  stayEstimated?: boolean;
   score: number;
   note: string;
   tag: string;
@@ -64,6 +66,33 @@ const IMAGE_BY_REGION: Record<string, string> = {
   Africa: "photo-1516026672322-bc52d61a55d5",
   Oceania: "photo-1507699622108-4be3abd695ad",
 };
+
+// Estimated mid-range nightly stay, from the World Bank's household price level index
+// (US = 100). Hotel rates vary less between countries than everyday prices, so the
+// index is softened with an exponent instead of applied linearly. A rough planning
+// signal, not hotel data.
+const US_MIDRANGE_NIGHTLY_USD = 150;
+const PRICE_LEVEL_EXPONENT = 0.6;
+const OLDEST_PRICE_LEVEL_YEAR = 2018;
+
+type PriceLevelRow = { countryiso3code?: string; date?: string; value?: number | null };
+
+async function getPriceLevels(): Promise<Map<string, number>> {
+  const url = "https://api.worldbank.org/v2/country/all/indicator/PA.NUS.PRVT.PLI?format=json&per_page=20000&mrnev=1";
+  const response = await fetch(url, { next: { revalidate: 2592000 } });
+  if (!response.ok) return new Map();
+  const body = await response.json() as [unknown, PriceLevelRow[] | null] | unknown[];
+  const rows = Array.isArray(body) && Array.isArray(body[1]) ? body[1] as PriceLevelRow[] : [];
+  return new Map(rows
+    .filter((row) => row.countryiso3code && typeof row.value === "number" && row.value > 0 && Number(row.date) >= OLDEST_PRICE_LEVEL_YEAR)
+    .map((row) => [row.countryiso3code!.toUpperCase(), row.value as number]));
+}
+
+export function estimateNightlyStay(priceLevel: number | undefined) {
+  if (!priceLevel) return undefined;
+  const nightly = US_MIDRANGE_NIGHTLY_USD * (priceLevel / 100) ** PRICE_LEVEL_EXPONENT;
+  return Math.max(20, Math.round(nightly / 5) * 5);
+}
 
 function appRegion(region: string | undefined) {
   if (region === "Americas") return "Americas";
@@ -94,6 +123,7 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
     country: name,
     representativeCity: capital || name,
     countryCode,
+    countryCode3: country.cca3?.toUpperCase(),
     region,
     flag: country.flag ?? "🌍",
     latitude,
@@ -150,9 +180,10 @@ function monthlyMetrics(point: WeatherPoint, month: number) {
 }
 
 export async function getWorldRecommendations(year: number, month: number): Promise<WorldRecommendation[]> {
-  const [countriesResponse, capitalsResponse] = await Promise.all([
+  const [countriesResponse, capitalsResponse, priceLevels] = await Promise.all([
     fetch("https://raw.githubusercontent.com/mledoze/countries/master/countries.json", { next: { revalidate: 604800 } }),
     fetch("https://raw.githubusercontent.com/Stefie/geojson-world/master/capitals.geojson", { next: { revalidate: 604800 } }),
+    getPriceLevels().catch(() => new Map<string, number>()),
   ]);
   if (!countriesResponse.ok) throw new Error(`Country directory returned ${countriesResponse.status}`);
   if (!capitalsResponse.ok) throw new Error(`Capital directory returned ${capitalsResponse.status}`);
@@ -201,7 +232,11 @@ export async function getWorldRecommendations(year: number, month: number): Prom
     );
     return {
       ...place,
-      ...(matchedSeed ? { airfare: matchedSeed.airfare, stay: matchedSeed.stay } : {}),
+      ...(matchedSeed ? { airfare: matchedSeed.airfare } : {}),
+      ...(() => {
+        const stay = estimateNightlyStay(place.countryCode3 ? priceLevels.get(place.countryCode3) : undefined);
+        return stay ? { stay, stayEstimated: true } : {};
+      })(),
       weather: metrics.averageHighC === null ? "" : `${metrics.averageLowC}–${metrics.averageHighC}°C`,
       rain: metrics.rainSummary,
       ...metrics,
