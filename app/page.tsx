@@ -2,9 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { regions, type Destination } from "./data/destinations";
 import { parseTravelMonth } from "./lib/travel-month";
 import DestinationPhoto from "./components/destination-photo";
+import type { MapPlace } from "./components/discover-map";
+
+// Loaded only in the browser, and only when someone opens the map view.
+const DiscoverMap = dynamic(() => import("./components/discover-map"), {
+  ssr: false,
+  loading: () => <div className="discover-map-wrap"><div className="discover-map discover-map-loading">Loading map…</div></div>,
+});
+type ResultsView = "list" | "map";
 
 type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destination, "airfare" | "stay">> & {
   stayEstimated?: boolean;
@@ -42,11 +52,15 @@ export default function Home() {
   const [seasonError, setSeasonError] = useState("");
   const [showCount, setShowCount] = useState(24);
   const [sortBy, setSortBy] = useState("recommended");
+  const [view, setView] = useState<ResultsView>("list");
+  const router = useRouter();
   const yearOptions = [...new Set([...Array.from({ length: 6 }, (_, index) => currentYear + index), year])].sort((a, b) => a - b);
 
-  // Keep the chosen month in the address so Back and shared links return to the same results.
+  // Keep the chosen month and view in the address so Back and shared links return to the same results.
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("month");
+    const pageParams = new URLSearchParams(window.location.search);
+    if (pageParams.get("view") === "map") setView("map");
+    const requested = pageParams.get("month");
     const parsed = requested ? parseTravelMonth(requested) : null;
     if (!parsed) return;
     const name = monthNames[parsed.month - 1];
@@ -130,10 +144,34 @@ export default function Home() {
   const filteredForRain = recommendations.filter((place) => place.heavyRainRisk).length;
   const hiddenForRain = query.trim() ? recommendations.filter((place) => place.heavyRainRisk && (region === "Anywhere" || place.region === region) && `${place.name} ${place.country} ${place.representativeCity}`.toLowerCase().includes(query.trim().toLowerCase())) : [];
   const weatherUnavailable = recommendations.length > 0 && recommendations.some((place) => !place.weatherAvailable);
+  function changeView(next: ResultsView) {
+    setView(next);
+    const url = new URL(window.location.href);
+    if (next === "map") url.searchParams.set("view", "map");
+    else url.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", url);
+  }
+
   function destinationGuideUrl(place: DiscoverPlace) {
     const params = new URLSearchParams({ month: submittedMonth, from: origin });
     return `/countries/${place.countryCode.toLowerCase()}?${params.toString()}`;
   }
+
+  const emptyState = <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>{hiddenForRain.length ? `${hiddenForRain.slice(0, 3).map((place) => place.country).join(", ")} ${hiddenForRain.length === 1 ? "is" : "are"} hidden in ${submittedMonth.split(" ")[0]} because of a high-rainfall risk. Try another month.` : "Try a higher budget or choose another region."}</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>;
+  const mapPlaces: MapPlace[] = visibleDestinations.map((place) => ({
+    slug: place.slug,
+    country: place.country,
+    flag: place.flag,
+    latitude: place.latitude,
+    longitude: place.longitude,
+    averageHighC: place.averageHighC,
+    averageRainMm: place.averageRainMm,
+    wetDayPercent: place.wetDayPercent,
+    weatherAvailable: place.weatherAvailable,
+    stay: place.stay,
+    guideUrl: destinationGuideUrl(place),
+  }));
+  const showMap = view === "map";
 
   return (
     <main className="app-shell">
@@ -175,10 +213,13 @@ export default function Home() {
 
         <div className="results-bar">
           <div aria-live="polite"><span className="result-count">{visibleDestinations.length.toString().padStart(2, "0")}</span><span className="result-label"> countries to explore</span><span className="sample-note"> · {seasonLoading ? "loading worldwide climate" : seasonError ? "weather data unavailable" : weatherUnavailable ? "weather data temporarily limited" : `budget results updated · $${Number(budget || 0).toLocaleString()} USD`}</span></div>
-          <div className="filters"><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="weather">Best weather</option><option value="budget">Lowest estimated stay</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+          <div className="filters"><div className="view-toggle" role="group" aria-label="Results view">{(["list", "map"] as const).map((option) => <button key={option} type="button" aria-pressed={view === option} className={view === option ? "selected" : ""} onClick={() => changeView(option)}>{option === "list" ? "List" : "Map"}</button>)}</div><div className="region-tabs" role="group" aria-label="Filter by region">{regions.map((item) => <button key={item} className={region === item ? "selected" : ""} onClick={() => setRegion(item)} type="button">{item}</button>)}</div><label className="sort-control"><span>Sort</span><select aria-label="Sort results" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recommended">Recommended</option><option value="weather">Best weather</option><option value="budget">Lowest estimated stay</option><option value="country">Country A–Z</option></select></label><label className="search-dest"><span>⌕</span><input aria-label="Search destinations" placeholder="Search places" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         </div>
 
-        {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : <div className="cards-grid">
+        {seasonLoading ? <div className="places-loading" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><span>Finding places for {submittedMonth}…</span><div className="loading-skeletons" aria-hidden="true"><i /><i /><i /><i /></div></div> : showMap ? <>
+          <DiscoverMap places={mapPlaces} monthLabel={submittedMonth.split(" ")[0]} onOpenGuide={(url) => router.push(url)} />
+          {visibleDestinations.length === 0 ? <div className="cards-grid">{emptyState}</div> : null}
+        </> : <div className="cards-grid">
           {shownDestinations.map((place, index) => <article className="destination-card" key={place.slug}>
             <div className="card-photo">
               <DestinationPhoto city={place.representativeCity} country={place.country} latitude={place.latitude} longitude={place.longitude} fallbackImage={place.image} />
@@ -196,9 +237,9 @@ export default function Home() {
               <Link className="flight-link" href={destinationGuideUrl(place)}>Explore country &amp; cities <span>↗</span></Link>
             </div>
           </article>)}
-          {!seasonLoading && visibleDestinations.length === 0 && <div className="empty-state"><span>✳</span><h3>No places match those filters.</h3><p>{hiddenForRain.length ? `${hiddenForRain.slice(0, 3).map((place) => place.country).join(", ")} ${hiddenForRain.length === 1 ? "is" : "are"} hidden in ${submittedMonth.split(" ")[0]} because of a high-rainfall risk. Try another month.` : "Try a higher budget or choose another region."}</p><button onClick={() => { setBudget("2500"); setRegion("Anywhere"); setQuery(""); }}>Show all places</button></div>}
+          {visibleDestinations.length === 0 ? emptyState : null}
         </div>}
-        {!seasonLoading && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
+        {!seasonLoading && !showMap && visibleDestinations.length > showCount ? <button className="find-button show-more-button" type="button" onClick={() => setShowCount((count) => count + 24)}>Show more places</button> : null}
         <p className="data-disclaimer">{seasonLoading ? "Loading worldwide country capitals and weather patterns…" : seasonError ? `Worldwide weather data is temporarily unavailable. ${seasonError}` : weatherUnavailable ? "Showing worldwide destinations while the weather service is rate limited. Rainfall rankings will return when the data service is available." : "Weather ranking uses the prior available year's daytime highs and rainfall at each capital or representative location, favoring highs of 20–30°C and fewer wet days. It is a seasonal signal, not a multi-year normal or a forecast. High-rainfall months are filtered out. Stay prices are rough estimates of a mid-range night, scaled from the World Bank’s household price level index — not hotel quotes. Flight prices are examples where shown; compare fares for live prices."}{filteredForRain > 0 && !seasonError && !weatherUnavailable ? ` ${filteredForRain} destination${filteredForRain === 1 ? " was" : "s were"} filtered out for high-rainfall risk.` : ""}</p>
       </section>
 
