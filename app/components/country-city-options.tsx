@@ -50,7 +50,7 @@ export default function CountryCityOptions({ cities, featuredCities, country, co
       if (!place) throw new Error(`We couldn't find coordinates for ${city}. Try it in the destination search.`);
       const params = new URLSearchParams({
         destination: place.name,
-        country: place.country,
+        country: place.country || country,
         countryCode: place.countryCode,
         latitude: String(place.latitude),
         longitude: String(place.longitude),

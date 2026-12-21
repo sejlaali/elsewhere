@@ -80,17 +80,20 @@ export default function BestTimePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const destination = params.get("destination");
-    const country = params.get("country");
-    const countryCode = params.get("countryCode");
+    const countryCode = params.get("countryCode")?.toUpperCase() ?? "";
+    // Older links can have a blank country name; the country code is enough to load the guide.
+    const country = params.get("country") || (() => {
+      try { return /^[A-Z]{2}$/.test(countryCode) ? new Intl.DisplayNames(["en"], { type: "region" }).of(countryCode) ?? "" : ""; } catch { return ""; }
+    })();
     const requestedOrigin = params.get("from");
     const latitude = Number(params.get("latitude"));
     const longitude = Number(params.get("longitude"));
-    if (!destination || !country || !countryCode || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    if (!destination || !countryCode || !params.get("latitude") || !params.get("longitude") || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
 
     const place: PlaceOption = {
       id: `country-${countryCode}`,
       name: destination,
-      detail: `Capital city, ${country}`,
+      detail: country ? `Capital city, ${country}` : "",
       country,
       countryCode,
       latitude,

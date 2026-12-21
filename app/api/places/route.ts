@@ -11,6 +11,20 @@ type GeocodingPlace = {
   population?: number;
 };
 
+// The geocoder leaves the country name out for some territories (Aruba, Curaçao…),
+// so fall back to the standard English name for the ISO country code.
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+function countryNameFor(place: GeocodingPlace) {
+  if (place.country) return place.country;
+  const code = place.country_code?.toUpperCase();
+  if (!code || !/^[A-Z]{2}$/.test(code)) return "";
+  try {
+    return regionNames.of(code) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 type CountryLookup = { error?: boolean; data?: { name?: string; capital?: string; iso2?: string } };
 
 export async function GET(request: NextRequest) {
@@ -35,8 +49,8 @@ export async function GET(request: NextRequest) {
     const places = (geocodeData.results ?? []).map((place) => ({
       id: `city-${place.id}`,
       name: place.name,
-      detail: [place.admin1, place.country].filter(Boolean).join(", "),
-      country: place.country ?? "",
+      detail: [place.admin1, countryNameFor(place)].filter(Boolean).join(", "),
+      country: countryNameFor(place),
       countryCode: place.country_code ?? "",
       latitude: place.latitude,
       longitude: place.longitude,
