@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { regions, type Destination } from "./data/destinations";
+import { googleFlightsUrl, regions, type Destination } from "./data/destinations";
 import { parseTravelMonth } from "./lib/travel-month";
 import DestinationPhoto from "./components/destination-photo";
 import type { MapPlace } from "./components/discover-map";
@@ -19,6 +19,7 @@ type ResultsView = "list" | "map";
 type DiscoverPlace = Omit<Destination, "airfare" | "stay"> & Partial<Pick<Destination, "airfare" | "stay">> & {
   stayEstimated?: boolean;
   representativeCity: string;
+  gatewayCity?: string;
   averageHighC: number | null;
   averageLowC: number | null;
   averageRainMm: number;
@@ -259,7 +260,7 @@ export default function Home() {
               <p className="card-note">{place.note}</p>
               <div className="weather-row"><span className="weather-icon">☂</span>{place.weatherAvailable ? <>{place.averageHighC != null ? <><b>{place.averageHighC}°C highs</b><span className="weather-divider" /></> : null}<b>{place.averageRainMm} mm rain</b><span className="weather-divider" /><span>{place.wetDayPercent}% wet days</span></> : <span>Rainfall data temporarily unavailable</span>}</div>
               <div className="cost-row">
-                <div><span className="cost-label">{place.airfare != null ? "SAMPLE FLIGHT" : "FLIGHTS"}</span>{place.airfare != null ? <b>${place.airfare}<small> round trip</small></b> : <b>Compare fares</b>}</div>
+                <a className="cost-flights" href={googleFlightsUrl(origin, `${place.gatewayCity ?? place.representativeCity}, ${place.country}`, submittedMonth)} target="_blank" rel="noopener noreferrer" aria-label={`Compare flights to ${place.gatewayCity ?? place.representativeCity}, ${place.country}, for a week in ${submittedMonth} on Google Flights (opens in a new tab)`}><span className="cost-label">{place.airfare != null ? "SAMPLE FLIGHT" : "FLIGHTS"}</span>{place.airfare != null ? <b>${place.airfare}<small> round trip ↗</small></b> : <b>Compare fares <span aria-hidden="true">↗</span></b>}</a>
                 <div className="cost-separator" />
                 <div><span className="cost-label">{place.stay != null ? "EST. STAY / NIGHT" : "STAYS"}</span>{place.stay != null ? <b>~${place.stay}<small> mid-range</small></b> : <b>Check rates</b>}</div>
               </div>

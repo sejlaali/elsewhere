@@ -12,9 +12,10 @@ type CityOption = {
   kind: "city" | "country";
 };
 
-type Props = { cities: string[]; featuredCities: string[]; country: string; countryCode: string; month: string; origin: string };
+type KnownCity = { name: string; latitude: number; longitude: number };
+type Props = { cities: string[]; featuredCities: string[]; knownCities?: KnownCity[]; country: string; countryCode: string; month: string; origin: string };
 
-export default function CountryCityOptions({ cities, featuredCities, country, countryCode, month, origin }: Props) {
+export default function CountryCityOptions({ cities, featuredCities, knownCities = [], country, countryCode, month, origin }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [showCount, setShowCount] = useState(24);
@@ -24,7 +25,7 @@ export default function CountryCityOptions({ cities, featuredCities, country, co
     if (query.trim().length < 2) return featuredCities;
     const normalize = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+(shi|ku)$/i, "").replace(/[^a-z0-9]/g, "");
     const needle = normalize(query);
-    const matches = cities.filter((city) => normalize(city).includes(needle));
+    const matches = [...featuredCities, ...cities].filter((city) => normalize(city).includes(needle));
     return [...new Map(matches.map((city) => [normalize(city), city])).values()].sort((a, b) => {
       const aName = normalize(a);
       const bName = normalize(b);
@@ -34,30 +35,45 @@ export default function CountryCityOptions({ cities, featuredCities, country, co
     });
   }, [cities, featuredCities, query]);
 
+  function openGuide(place: { name: string; country: string; countryCode: string; latitude: number; longitude: number }) {
+    const params = new URLSearchParams({
+      destination: place.name,
+      country,
+      countryCode: place.countryCode,
+      latitude: String(place.latitude),
+      longitude: String(place.longitude),
+      month,
+      from: origin,
+    });
+    router.push(`/best-time?${params.toString()}`);
+  }
+
   async function openCity(city: string) {
     setLoadingCity(city);
     setError("");
+    // Popular cities come with coordinates, so they skip the lookup.
+    const known = knownCities.find((option) => option.name.toLocaleLowerCase() === city.toLocaleLowerCase());
+    if (known) {
+      openGuide({ ...known, country, countryCode });
+      return;
+    }
     try {
-      const response = await fetch(`/api/places?q=${encodeURIComponent(`${city}, ${country}`)}`);
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "City search is unavailable.");
-      const options = body.places as CityOption[];
-      const matchingCountry = options.filter((place) => place.kind === "city" && place.countryCode.toUpperCase() === countryCode.toUpperCase());
       const normalize = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
       const normalizedCity = normalize(city);
-      const place = matchingCountry.find((option) => normalize(option.name) === normalizedCity)
-        ?? matchingCountry.find((option) => normalize(option.name).includes(normalizedCity) || normalizedCity.includes(normalize(option.name)));
+      // Search by the city name first: the geocoder doesn't understand some country names
+      // ("Fethiye, Türkiye" finds nothing). Results are filtered to this country either way.
+      let place: CityOption | undefined;
+      for (const search of [city, `${city}, ${country}`]) {
+        const response = await fetch(`/api/places?q=${encodeURIComponent(search)}`);
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "City search is unavailable.");
+        const matchingCountry = (body.places as CityOption[]).filter((option) => option.kind === "city" && option.countryCode.toUpperCase() === countryCode.toUpperCase());
+        place = matchingCountry.find((option) => normalize(option.name) === normalizedCity)
+          ?? matchingCountry.find((option) => normalize(option.name).includes(normalizedCity) || normalizedCity.includes(normalize(option.name)));
+        if (place) break;
+      }
       if (!place) throw new Error(`We couldn't find coordinates for ${city}. Try it in the destination search.`);
-      const params = new URLSearchParams({
-        destination: place.name,
-        country: place.country || country,
-        countryCode: place.countryCode,
-        latitude: String(place.latitude),
-        longitude: String(place.longitude),
-        month,
-        from: origin,
-      });
-      router.push(`/best-time?${params.toString()}`);
+      openGuide(place);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "City search is unavailable.");
       setLoadingCity("");

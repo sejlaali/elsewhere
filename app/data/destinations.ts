@@ -63,10 +63,34 @@ export const destinations: Destination[] = [
 
 export const regions = ["Anywhere", "Europe", "Asia", "Americas", "Africa", "Oceania"];
 
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+export const FLIGHT_TRIP_NIGHTS = 7;
+
+const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+
+/**
+ * A one-week round trip in the chosen month: out on the first Saturday from the 10th,
+ * back seven nights later. If that date has passed or is too close, leave in a week.
+ */
+export function flightTripDates(month: string, today = new Date()) {
+  const match = /^([A-Za-z]+)\s+(\d{4})$/.exec(month.trim());
+  const monthIndex = match ? MONTH_NAMES.indexOf(match[1].toLowerCase()) : -1;
+  if (!match || monthIndex < 0) return null;
+  const depart = new Date(Date.UTC(Number(match[2]), monthIndex, 10));
+  depart.setUTCDate(depart.getUTCDate() + ((6 - depart.getUTCDay() + 7) % 7));
+  const earliest = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 7));
+  if (depart < earliest) depart.setTime(earliest.getTime());
+  const back = new Date(depart);
+  back.setUTCDate(back.getUTCDate() + FLIGHT_TRIP_NIGHTS);
+  return { depart: isoDate(depart), back: isoDate(back) };
+}
+
 export function googleFlightsUrl(origin: string, destination: string, month: string) {
+  const dates = flightTripDates(month);
+  const when = dates ? `on ${dates.depart} through ${dates.back}` : `in ${month}`;
   const route = origin.trim()
-    ? `Flights from ${origin.trim()} to ${destination} in ${month}`
-    : `Flights to ${destination} in ${month}`;
+    ? `Flights from ${origin.trim()} to ${destination} ${when}`
+    : `Flights to ${destination} ${when}`;
   const search = new URL("https://www.google.com/travel/flights");
   search.searchParams.set("q", route);
   search.searchParams.set("curr", "USD");

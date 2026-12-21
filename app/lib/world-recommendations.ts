@@ -1,4 +1,5 @@
 import { destinations, type Destination } from "../data/destinations";
+import { getGatewayCity } from "./popular-cities";
 import { getAnnualVisitors, getTravelAdvisories, type AdvisoryLevel, type TravelAdvisory } from "./travel-signals";
 
 type CountryRecord = {
@@ -31,6 +32,8 @@ export type WorldRecommendation = {
   name: string;
   country: string;
   representativeCity: string;
+  /** Biggest city, used as the flight destination (Istanbul rather than Ankara). */
+  gatewayCity: string;
   countryCode: string;
   region: string;
   flag: string;
@@ -128,6 +131,7 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
     name,
     country: name,
     representativeCity: capital || name,
+    gatewayCity: getGatewayCity(countryCode) ?? capital ?? name,
     countryCode,
     countryCode3: country.cca3?.toUpperCase(),
     region,

@@ -5,6 +5,7 @@ import CountryCityOptions from "../../components/country-city-options";
 import DestinationPhoto from "../../components/destination-photo";
 import { destinations } from "../../data/destinations";
 import { getWorldRecommendations } from "../../lib/world-recommendations";
+import { getCityNames, getPopularCities } from "../../lib/popular-cities";
 import { parseTravelMonth } from "../../lib/travel-month";
 import { ADVISORY_SOURCE_URL, getTravelAdvisories, type TravelAdvisory } from "../../lib/travel-signals";
 
@@ -66,11 +67,16 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
   }
   const capital = country.capital?.[0] ?? countryName;
   const curatedCities = destinations.filter((place) => place.countryCode === countryCode).map((place) => place.name);
-  const cityOptions = [...new Set([...curatedCities, ...cities].map((city) => city.trim()))].sort((a, b) => {
+  // GeoNames covers countries the CountriesNow list misses, such as Türkiye under its new name.
+  const cityOptions = [...new Set([...curatedCities, ...cities, ...getCityNames(countryCode)].map((city) => city.trim()))].sort((a, b) => {
     const aCurated = curatedCities.some((city) => city.toLocaleLowerCase() === a.toLocaleLowerCase());
     const bCurated = curatedCities.some((city) => city.toLocaleLowerCase() === b.toLocaleLowerCase());
     return Number(bCurated) - Number(aCurated) || a.localeCompare(b);
   });
+  // Largest cities first, then the capital and any curated guides if they aren't already listed.
+  const popularCities = getPopularCities(countryCode).map(({ name, latitude, longitude }) => ({ name, latitude, longitude }));
+  const featuredCities = [...new Map([...popularCities.map((city) => city.name), capital, ...curatedCities]
+    .map((city) => [city.toLocaleLowerCase(), city])).values()];
   const climate = recommendations.find((place) => place.countryCode === countryCode);
   const climateCity = climate?.representativeCity ?? capital;
   const latitude = climate?.latitude ?? country.latlng?.[0] ?? 0;
@@ -108,8 +114,8 @@ export default async function CountryPage({ params, searchParams }: PageProps) {
           <span className="best-month-icon">☂</span>
           <div><small>COUNTRY WEATHER SNAPSHOT · {month.toUpperCase()}</small><b>{climate?.weatherAvailable ? `${climate.averageHighC != null ? `${climate.averageHighC}°C highs · ` : ""}${climate.averageRainMm} mm rain · ${climate.wetDayPercent}% wet days` : "Weather data temporarily unavailable"}</b><p>Climate represented by {climateCity}; use a city below for its own month-by-month guide.</p></div>
         </div>
-        <CountryCityOptions cities={cityOptions} featuredCities={[...new Set([capital, ...curatedCities])]} country={countryName} countryCode={countryCode} month={month} origin={query.from ?? ""} />
-        <p className="season-source-note">Country weather is based on daytime highs and rainfall at the capital or representative location for the selected month. City guides use historical local climate records. Country and city directory: CountriesNow API.</p>
+        <CountryCityOptions cities={cityOptions} featuredCities={featuredCities} knownCities={popularCities} country={countryName} countryCode={countryCode} month={month} origin={query.from ?? ""} />
+        <p className="season-source-note">Country weather is based on daytime highs and rainfall at the capital or representative location for the selected month. City guides use historical local climate records. Country and city directory: CountriesNow API. Popular cities: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0).</p>
       </section>
       <footer><Link className="brand" href="/"><span className="brand-mark">e</span><span>elsewhere</span></Link><span>Go where the month takes you.</span><Link href={discoverUrl}>Browse countries ↗</Link></footer>
     </main>
