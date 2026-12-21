@@ -47,8 +47,8 @@ export type WorldRecommendation = {
   highlights: string[];
   localNotes: string[];
   bestFor: string[];
-  averageHighC: number;
-  averageLowC: number;
+  averageHighC: number | null;
+  averageLowC: number | null;
   averageRainMm: number;
   wetDayPercent: number;
   heavyRainRisk: boolean;
@@ -80,6 +80,8 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
     ? [capitalCoordinates[1], capitalCoordinates[0]]
     : country.latlng;
   if (!name || !countryCode || !coordinates || coordinates.length < 2) return null;
+  // Antarctica and the sub-Antarctic islands have no regular tourism or commercial flights.
+  if (country.region === "Antarctic") return null;
   const [latitude, longitude] = coordinates;
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
   const region = appRegion(country.region);
@@ -111,6 +113,11 @@ function toWorldPlace(country: CountryRecord, capitalFeature?: CapitalFeature) {
   };
 }
 
+function average(values: Array<number | null | undefined>) {
+  const numbers = values.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  return numbers.length ? numbers.reduce((sum, value) => sum + value, 0) / numbers.length : null;
+}
+
 function monthlyMetrics(point: WeatherPoint, month: number) {
   const daily = point.daily;
   const dates = daily?.time ?? [];
@@ -119,10 +126,21 @@ function monthlyMetrics(point: WeatherPoint, month: number) {
   const averageRainMm = selected.reduce((sum, { index }) => sum + (precipitation[index] ?? 0), 0);
   const wetDayPercent = selected.length ? Math.round(selected.filter(({ index }) => (precipitation[index] ?? 0) >= 5).length / selected.length * 100) : 0;
   const heavyRainRisk = averageRainMm >= 180 || wetDayPercent >= 45;
-  const weatherScore = Math.max(0, Math.round(100 - Math.min(90, wetDayPercent * 0.9 + averageRainMm / 5) - (heavyRainRisk ? 12 : 0)));
+  const averageHighC = average(selected.map(({ index }) => daily?.temperature_2m_max?.[index]));
+  const averageLowC = average(selected.map(({ index }) => daily?.temperature_2m_min?.[index]));
+  // Same comfort curve as the best-time guide: daytime highs of 20–30°C score best.
+  const temperatureScore = averageHighC === null
+    ? 50
+    : averageHighC < 20
+      ? Math.max(0, 100 - (20 - averageHighC) * 5)
+      : averageHighC > 30
+        ? Math.max(0, 100 - (averageHighC - 30) * 6)
+        : 100;
+  const rainScore = 100 - Math.min(90, wetDayPercent * 0.9 + averageRainMm / 5);
+  const weatherScore = Math.max(0, Math.round(temperatureScore * 0.6 + rainScore * 0.4 - (heavyRainRisk ? 12 : 0)));
   return {
-    averageHighC: 0,
-    averageLowC: 0,
+    averageHighC: averageHighC === null ? null : Math.round(averageHighC),
+    averageLowC: averageLowC === null ? null : Math.round(averageLowC),
     averageRainMm: Math.round(averageRainMm),
     wetDayPercent,
     heavyRainRisk,
@@ -157,7 +175,7 @@ export async function getWorldRecommendations(year: number, month: number): Prom
     longitude: places.map((place) => place.longitude).join(","),
     start_date: `${datePrefix}-01`,
     end_date: `${datePrefix}-${daysInMonth}`,
-    daily: "precipitation_sum",
+    daily: "temperature_2m_max,temperature_2m_min,precipitation_sum",
     timezone: "UTC",
     ...(process.env.OPEN_METEO_API_KEY ? { apikey: process.env.OPEN_METEO_API_KEY } : {}),
   }).toString();
@@ -170,8 +188,8 @@ export async function getWorldRecommendations(year: number, month: number): Prom
     const metrics = weatherAvailable
       ? monthlyMetrics(weatherPoints[index] ?? {}, month)
       : {
-          averageHighC: 0,
-          averageLowC: 0,
+          averageHighC: null,
+          averageLowC: null,
           averageRainMm: 0,
           wetDayPercent: 0,
           heavyRainRisk: false,
@@ -184,7 +202,7 @@ export async function getWorldRecommendations(year: number, month: number): Prom
     return {
       ...place,
       ...(matchedSeed ? { airfare: matchedSeed.airfare, stay: matchedSeed.stay } : {}),
-      weather: `${metrics.averageLowC}–${metrics.averageHighC}°C`,
+      weather: metrics.averageHighC === null ? "" : `${metrics.averageLowC}–${metrics.averageHighC}°C`,
       rain: metrics.rainSummary,
       ...metrics,
       score: metrics.weatherScore,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 type PhotoCredit = { name: string; profileUrl: string; unsplashUrl: string; provider: "Unsplash" };
 
@@ -18,6 +18,8 @@ export default function DestinationPhoto({ city, country, latitude, longitude, f
   const sentinel = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [photo, setPhoto] = useState<PhotoResult | null>(null);
+  const [creditOpen, setCreditOpen] = useState(false);
+  const creditId = useId();
 
   // Only look up a photo once the card is near the viewport, so a long results list
   // doesn't fire one API search per country on page load.
@@ -53,11 +55,29 @@ export default function DestinationPhoto({ city, country, latitude, longitude, f
     <>
       <span ref={sentinel} aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
       {photo?.image || fallbackImage ? <img className="destination-photo-image" src={photo?.image ?? `https://images.unsplash.com/${fallbackImage}?auto=format&fit=crop&w=1100&q=85`} alt={`Scenery in ${country}`} /> : null}
-      {photo?.credit ? (
-        <span className="photo-credit">
-          Photo by <a href={photo.credit.profileUrl} target="_blank" rel="noreferrer">{photo.credit.name}</a> on <a href={photo.credit.unsplashUrl} target="_blank" rel="noreferrer">{photo.credit.provider}</a>
+      {photo?.credit || photo?.source ? (
+        <span className="photo-credit-wrap" data-open={creditOpen ? "true" : undefined} onMouseLeave={() => setCreditOpen(false)}>
+          <button
+            type="button"
+            className="photo-credit-toggle"
+            aria-label={`Photo credit for ${country}`}
+            aria-expanded={creditOpen}
+            aria-controls={creditId}
+            onClick={() => setCreditOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 11v6" /><path d="M12 7h.01" strokeWidth="2.6" /></svg>
+          </button>
+          {photo.credit ? (
+            <span className="photo-credit" id={creditId}>
+              Photo by <a href={photo.credit.profileUrl} target="_blank" rel="noreferrer">{photo.credit.name}</a> on <a href={photo.credit.unsplashUrl} target="_blank" rel="noreferrer">{photo.credit.provider}</a>
+            </span>
+          ) : (
+            <span className="photo-credit" id={creditId}>
+              <a href={photo.source!} target="_blank" rel="noreferrer" aria-label={`Photo source for ${city}, ${country}`}>Photo source ↗</a>
+            </span>
+          )}
         </span>
-      ) : photo?.source ? <a className="photo-credit" href={photo.source} target="_blank" rel="noreferrer" aria-label={`Photo source for ${city}, ${country}`}>Photo source ↗</a> : null}
+      ) : null}
     </>
   );
 }

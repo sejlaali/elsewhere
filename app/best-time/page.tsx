@@ -50,6 +50,9 @@ export default function BestTimePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const flightMonth = requestedFlightMonth ?? seasonality?.bestMonths[0] ?? "June";
+  const currentYear = new Date().getFullYear();
+  const yearOptions = [...new Set([...Array.from({ length: 6 }, (_, index) => currentYear + index), Number(year)])].sort((a, b) => a - b);
+  const discoverUrl = requestedFlightMonth ? `/?${new URLSearchParams({ month: `${requestedFlightMonth} ${year}` })}#discover` : "/#discover";
 
   useEffect(() => {
     if (query.trim().length < 2 || selectedPlace) {
@@ -145,6 +148,16 @@ export default function BestTimePage() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Season data is unavailable.");
       setSeasonality(body as Seasonality);
+      // Keep the address in step with the place on screen, so refresh and shared links show it.
+      const pageParams = new URLSearchParams(window.location.search);
+      pageParams.set("destination", selectedPlace.name);
+      pageParams.set("country", selectedPlace.country);
+      pageParams.set("countryCode", selectedPlace.countryCode);
+      pageParams.set("latitude", String(selectedPlace.latitude));
+      pageParams.set("longitude", String(selectedPlace.longitude));
+      pageParams.set("month", `${flightMonth} ${year}`);
+      if (origin) pageParams.set("from", origin);
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}?${pageParams}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Season data is unavailable.");
     } finally {
@@ -156,8 +169,8 @@ export default function BestTimePage() {
     <main className="app-shell season-guide-shell">
       <header className="topbar">
         <Link className="brand" href="/"><span className="brand-mark">e</span><span>elsewhere</span></Link>
-        <nav className="top-nav" aria-label="Main navigation"><Link href="/#discover">Discover</Link><Link className="active" href="/best-time">Best time to visit</Link><Link href="/#how-it-works">How it works</Link></nav>
-        <Link className="profile-button profile-link" href="/" aria-label="Back to recommendations">↗</Link>
+        <nav className="top-nav" aria-label="Main navigation"><Link href={discoverUrl}>Discover</Link><Link className="active" href="/best-time">Best time to visit</Link><Link href="/#how-it-works">How it works</Link></nav>
+        <Link className="profile-button profile-link" href={discoverUrl} aria-label="Back to recommendations">↗</Link>
       </header>
 
       <section className="season-guide-hero">
@@ -175,7 +188,7 @@ export default function BestTimePage() {
             {places.length ? <span className="place-options" role="listbox" aria-label="Matching destinations">{places.map((place) => <button className="place-option" type="button" role="option" key={place.id} onClick={() => { setSelectedPlace(place); setQuery(place.name); setPlaces([]); setSeasonality(null); }}><span><b>{place.name}</b><small>{place.detail}</small></span><span className="place-kind">{place.kind}</span></button>)}</span> : null}
             {query.trim().length >= 2 && !searchLoading && !places.length && !selectedPlace && !error ? <span className="field-hint">No matches yet. Try a city name with its country.</span> : null}
           </label>
-          <label className="field year-field"><span className="field-label">Public holiday year</span><span className="field-control"><select aria-label="Public holiday year" value={year} onChange={(event) => setYear(event.target.value)}>{[2026, 2027, 2028, 2029].map((value) => <option key={value} value={value}>{value}</option>)}</select></span></label>
+          <label className="field year-field"><span className="field-label">Public holiday year</span><span className="field-control"><select aria-label="Public holiday year" value={year} onChange={(event) => setYear(event.target.value)}>{yearOptions.map((value) => <option key={value} value={value}>{value}</option>)}</select></span></label>
           <button className="find-button" type="submit" disabled={!selectedPlace || loading}>{loading ? "Loading…" : "Explore the year"}<span>↗</span></button>
           <div className="panel-footnote"><span>✳</span> Climate uses the 2016–2025 historical record; holidays use the selected year.</div>
         </form>
@@ -202,7 +215,7 @@ export default function BestTimePage() {
         </section> : null}
         {!seasonality && !loading ? <div className="season-guide-empty"><span>✳</span><h2>Pick a place to see its seasons.</h2><p>We’ll show the months that fit best, plus what weather and public holidays to expect across the rest of the year.</p></div> : null}
       </section>
-      <footer><Link className="brand" href="/"><span className="brand-mark">e</span><span>elsewhere</span></Link><span>Go where the month takes you.</span><Link href="/#discover">Browse recommendations ↗</Link></footer>
+      <footer><Link className="brand" href="/"><span className="brand-mark">e</span><span>elsewhere</span></Link><span>Go where the month takes you.</span><Link href={discoverUrl}>Browse recommendations ↗</Link></footer>
     </main>
   );
 }
